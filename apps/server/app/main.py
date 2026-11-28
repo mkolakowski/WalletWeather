@@ -29,7 +29,7 @@ from urllib.parse import urlencode, urlsplit
 #      bump the WEB_VERSION constant in that file per the instructions
 #      at the top of it.
 # -----------------------------------------------------------------------------
-APP_VERSION = "1.103.0"
+APP_VERSION = "1.104.0"
 
 # --- APP CHANGELOG ------------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -41,6 +41,13 @@ APP_VERSION = "1.103.0"
 # history — only append new entries. If multiple changes ship in one
 # version, use a short multi-line entry under a single version header.
 #
+# 1.104.0 (2026-11-28, claude+mkolakowski): calendar links (#397). GET,
+#     POST /api/calendar-feeds and DELETE /api/calendar-feeds/{id} (browser
+#     session only) list, make (name, account_ids, show_amounts, days_ahead
+#     30|90|365, keep_paid; the token is returned once) and revoke them;
+#     GET /calendar/{token}.ics (public) is the feed: the ticked accounts'
+#     bills and income from 30 days back to days_ahead, one all-day event
+#     each. Any password reset deletes the person's links. Schema 43.
 # 1.103.0 (2026-11-28, claude+mkolakowski): "Needs attention" (#396). GET
 #     /api/attention?today= lists, across the caller's visible accounts,
 #     due_soon (uncleared lines from today through attention_days ahead),
@@ -732,7 +739,7 @@ from .db import (
     init_db, get_db, User, Account, RecurringTransaction, Transaction, Category,
     AccountPermission, AccountInvitation, BackupSchedule, AdminSetting, Transfer, CategoryBudget,
     Tag, TransactionTag, RecurringTag, TagRule, SavedReport, RecurringSkip,
-    ApiToken, AuditEvent, AppSignInCode, RecoveryCode, RememberedBrowser, PasswordResetLink, SessionLocal,
+    ApiToken, AuditEvent, AppSignInCode, RecoveryCode, RememberedBrowser, PasswordResetLink, CalendarFeed, SessionLocal,
     BankConnection, BankAccess, BankKeys, BankAccountLink, BankLinkAttempt, BankCategoryMap, BankSyncRun, MailAccess, MailConnection, MailSender, MailAlertKind,
     MailUnread, MailCheckRun, encrypt_str, decrypt_str, SCHEMA_VERSION,
 )
@@ -2505,6 +2512,158 @@ def admin_revoke_token(token_id: int, request: Request,
             "owner_email": owner.email if owner else None}
 
 
+# ---------- Calendar links (#397) ----------
+# Decided 2026-11-28 (#397): each link is set up when it's made: which
+# accounts it carries, whether events show amounts, how far ahead it reaches,
+# and whether dates already marked paid stay (marked paid) or drop out. The
+# link is a secret a calendar app fetches without signing in; it's shown
+# once, kept as a SHA-256, and revoked by deleting it.
+CALENDAR_DAYS_AHEAD = (30, 90, 365)
+CALENDAR_DAYS_BACK = 30
+CALENDAR_FEEDS_MAX = 20
+CALENDAR_REFRESH = "PT6H"
+
+
+class CalendarFeedIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    account_ids: list[int] = Field(min_length=1, max_length=200)
+    show_amounts: bool = False
+    days_ahead: int = 90
+    keep_paid: bool = True
+
+
+def _feed_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _feed_json(row: CalendarFeed) -> dict:
+    return {"id": row.id, "name": row.name, "account_ids": json.loads(row.account_ids),
+            "show_amounts": row.show_amounts, "days_ahead": row.days_ahead,
+            "keep_paid": row.keep_paid, "created_at": _iso(row.created_at),
+            "last_used_at": _iso(row.last_used_at)}
+
+
+@app.get("/api/calendar-feeds")
+def list_calendar_feeds(user: User = Depends(current_session_user), db: Session = Depends(get_db)):
+    """The caller's calendar links, newest first, never their tokens."""
+    rows = (db.query(CalendarFeed).filter_by(user_id=user.id)
+            .order_by(CalendarFeed.created_at.desc(), CalendarFeed.id.desc()).all())
+    return [_feed_json(r) for r in rows]
+
+
+@app.post("/api/calendar-feeds")
+def make_calendar_feed(payload: CalendarFeedIn, request: Request,
+                       user: User = Depends(current_session_user), db: Session = Depends(get_db)):
+    """Make a calendar link. A browser session only, like an API token. The
+    token comes back once; the web page puts it in a link to this server."""
+    if is_demo_email(user.email):
+        raise HTTPException(403, "The demo user can't make calendar links.")
+    if payload.days_ahead not in CALENDAR_DAYS_AHEAD:
+        raise HTTPException(400, "A calendar link reaches 30, 90 or 365 days ahead.")
+    visible = {a.id for a in _user_visible_accounts(db, user)}
+    wanted = sorted(set(payload.account_ids))
+    if any(i not in visible for i in wanted):
+        raise HTTPException(404, "Account not found")
+    if db.query(CalendarFeed).filter_by(user_id=user.id).count() >= CALENDAR_FEEDS_MAX:
+        raise HTTPException(409, f"You have {CALENDAR_FEEDS_MAX} calendar links. Revoke one first.")
+    token = secrets.token_urlsafe(32)
+    row = CalendarFeed(user_id=user.id, token_hash=_feed_hash(token), name=payload.name.strip() or "Calendar",
+                       account_ids=json.dumps(wanted), show_amounts=payload.show_amounts,
+                       days_ahead=payload.days_ahead, keep_paid=payload.keep_paid)
+    db.add(row)
+    db.commit()
+    record_event(db, "calendar_feed_made", request, user=user,
+                 detail=f"{len(wanted)} account(s); {payload.days_ahead} days"
+                        + ("; amounts" if payload.show_amounts else ""))
+    return {**_feed_json(row), "token": token}
+
+
+@app.delete("/api/calendar-feeds/{feed_id}")
+def revoke_calendar_feed(feed_id: int, request: Request,
+                         user: User = Depends(current_session_user), db: Session = Depends(get_db)):
+    row = db.query(CalendarFeed).filter_by(id=feed_id, user_id=user.id).first()
+    if not row:
+        raise HTTPException(404, "Calendar link not found")
+    db.delete(row)
+    db.commit()
+    record_event(db, "calendar_feed_revoked", request, user=user)
+    return {"ok": True}
+
+
+def _ics_text(value: str) -> str:
+    """A TEXT value escaped as RFC 5545 says."""
+    return (value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+            .replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n"))
+
+
+def _ics_fold(line: str) -> str:
+    """Fold a content line at 75 octets, never inside a character."""
+    out, cur = [], b""
+    for ch in line:
+        b = ch.encode()
+        if len(cur) + len(b) > (75 if not out else 74):
+            out.append(cur.decode())
+            cur = b""
+        cur += b
+    out.append(cur.decode())
+    return "\r\n ".join(out)
+
+
+def _money_text(amount: float) -> str:
+    return ("+" if amount > 0 else "") + f"${abs(amount):,.2f}"
+
+
+@app.get("/calendar/{token}.ics")
+def calendar_feed(token: str, db: Session = Depends(get_db)):
+    """The feed a calendar app subscribes to: one all-day event per date a
+    bill or income falls on, in the link's accounts, from CALENDAR_DAYS_BACK
+    days ago to the link's days ahead. Public: the 256-bit token is the
+    proof, and a wrong or revoked one is a plain 404."""
+    row = db.query(CalendarFeed).filter_by(token_hash=_feed_hash(token)).first() if len(token) <= 100 else None
+    owner = db.get(User, row.user_id) if row else None
+    if not row or not owner or owner.disabled:
+        raise HTTPException(404, "Not found")
+    now = datetime.utcnow()
+    if row.last_used_at is None or now - row.last_used_at > timedelta(hours=1):
+        row.last_used_at = now
+        db.commit()
+    today = date.today()
+    start, end = today - timedelta(days=CALENDAR_DAYS_BACK), today + timedelta(days=row.days_ahead)
+    wanted = set(json.loads(row.account_ids))
+    stamp = now.strftime("%Y%m%dT%H%M%SZ")
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WalletWeather//Bills and income//EN",
+             "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+             "X-WR-CALNAME:" + _ics_text(f"{get_app_title(db)}: {row.name}"),
+             "X-PUBLISHED-TTL:" + CALENDAR_REFRESH, "REFRESH-INTERVAL;VALUE=DURATION:" + CALENDAR_REFRESH]
+    for acc in _user_visible_accounts(db, owner):
+        if acc.id not in wanted:
+            continue
+        for r in build_forecast(db, acc, start, end, with_tags=False)["rows"]:
+            if r["recurring_id"] is None or not r["forecast_date"]:
+                continue
+            paid = bool(r["is_actual_real"])
+            if paid and not row.keep_paid:
+                continue
+            day = date.fromisoformat(r["forecast_date"])
+            amount = r["actual_amount"] if paid and r["actual_amount"] is not None else r["forecast_amount"]
+            summary = ("\u2713 Paid \u00b7 " if paid else "") + (r["description"] or "Bill")
+            if row.show_amounts and amount is not None:
+                summary += " \u00b7 " + _money_text(amount)
+            lines += ["BEGIN:VEVENT",
+                      f"UID:ww-{r['recurring_id']}-{day:%Y%m%d}@walletweather",
+                      "DTSTAMP:" + stamp,
+                      f"DTSTART;VALUE=DATE:{day:%Y%m%d}",
+                      f"DTEND;VALUE=DATE:{day + timedelta(days=1):%Y%m%d}",
+                      "SUMMARY:" + _ics_text(summary),
+                      "DESCRIPTION:" + _ics_text(acc.name),
+                      "TRANSP:TRANSPARENT", "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    body = "\r\n".join(_ics_fold(l) for l in lines) + "\r\n"
+    return Response(body, media_type="text/calendar; charset=utf-8",
+                    headers={"Cache-Control": "private, no-store",
+                             "Content-Disposition": 'inline; filename="walletweather.ics"'})
+
+
 # ---------- Changing your own password (#133) ----------
 class PasswordChangeIn(BaseModel):
     current_password: str = Field(max_length=PASSWORD_CHECK_MAX)
@@ -2594,6 +2753,8 @@ def _reset_password(db: Session, target: User, new_password: str) -> None:
     (db.query(PasswordResetLink)
      .filter(PasswordResetLink.user_id == target.id, PasswordResetLink.used_at.is_(None))
      .delete(synchronize_session=False))
+    # Calendar links are secrets too (#397): a reset stops them.
+    db.query(CalendarFeed).filter(CalendarFeed.user_id == target.id).delete(synchronize_session=False)
 
 
 class ResetLinkMakeIn(BaseModel):
@@ -10792,6 +10953,7 @@ def admin_update_user(uid: int, payload: AdminUserPatchIn, request: Request,
         _end_other_sessions(request if target.id == user.id else None, target)
         (db.query(ApiToken).filter(ApiToken.owner_id == target.id, ApiToken.revoked_at.is_(None))
          .update({ApiToken.revoked_at: datetime.utcnow()}, synchronize_session=False))
+        db.query(CalendarFeed).filter(CalendarFeed.user_id == target.id).delete(synchronize_session=False)
         events.append("password_reset")
     if payload.two_factor is False and target.totp_enabled_at is not None:
         _clear_two_factor(db, target)
@@ -11131,6 +11293,7 @@ AUDIT_EVENT_TYPES = (
     "login", "login_failed", "login_blocked",
     "password_changed", "password_reset", "sessions_ended",
     "password_reset_link_made", "self_reset_setting_changed",
+    "calendar_feed_made", "calendar_feed_revoked",
     "user_registered", "registration_refused",
     "user_created", "user_disabled", "user_enabled", "user_deleted", "password_removed",
     "permission_changed", "app_title_changed", "backup_settings_changed",

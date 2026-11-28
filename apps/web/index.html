@@ -2974,6 +2974,47 @@
         </div>
         <div id="backupStatus" style="margin-top:10px;font-size:13px"></div>
       </div>
+      <!-- Calendar links (#397): a secret .ics link per calendar app. -->
+      <div class="panel" data-settings-section="sharing" id="calendarFeedsPanel">
+        <h2>Calendar links</h2>
+        <p style="color:var(--muted);margin:0 0 12px;font-size:13px">
+          A secret link your calendar app can subscribe to, showing bills and income on the days they fall.
+          The app fetches it every few hours without signing in, so anyone with the link sees what it shows,
+          and your calendar provider (iCloud, Google, Outlook) keeps a copy. Leave amounts off unless you're
+          happy with that, and revoke a link you no longer use.
+        </p>
+        <div id="calendarFeedsList" style="margin-bottom:14px;font-size:13px"><span style="color:var(--muted)">Loading…</span></div>
+        <div id="calendarFeedNew" class="hidden" role="status" style="margin-bottom:14px;padding:10px 12px;border:1px solid var(--accent);border-radius:8px">
+          <div style="font-size:13px;margin-bottom:6px"><strong>Copy your calendar link now.</strong> It won't be shown again.</div>
+          <div class="row" style="align-items:center">
+            <div style="flex:1;min-width:0"><input id="calendarFeedValue" readonly aria-label="New calendar link" style="width:100%;font-family:monospace" onfocus="this.select()"></div>
+            <div style="flex:0 0 auto"><button type="button" onclick="copyCalendarFeed()">Copy</button></div>
+            <div style="flex:0 0 auto"><a id="calendarFeedSubscribe" href="#"><button type="button" class="ghost">Subscribe on this device</button></a></div>
+            <div style="flex:0 0 auto"><button type="button" class="ghost" onclick="document.getElementById('calendarFeedNew').classList.add('hidden')">Done</button></div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-top:8px">iPhone: Settings → Calendar → Calendar Accounts → Add Account → Other →
+            Add Subscribed Calendar. Mac: Calendar → File → New Calendar Subscription. Google Calendar: Other calendars → + → From URL.</div>
+        </div>
+        <div class="row">
+          <div><label for="calendarFeedName">Name</label><input id="calendarFeedName" placeholder="Phone calendar" maxlength="80"></div>
+          <div><label for="calendarFeedDays">Reaches ahead</label>
+            <select id="calendarFeedDays">
+              <option value="30">30 days</option>
+              <option value="90" selected>90 days</option>
+              <option value="365">A year</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:13px"><span style="color:var(--muted)">Accounts</span>
+          <div id="calendarFeedAccounts" style="display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:4px"></div></div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;cursor:pointer">
+          <input id="calendarFeedAmounts" type="checkbox" style="width:auto;margin:0"> Show amounts</label>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:13px;cursor:pointer">
+          <input id="calendarFeedPaid" type="checkbox" style="width:auto;margin:0" checked> Keep dates already paid, marked paid</label>
+        <p style="color:var(--muted);margin:4px 0 0;font-size:12px">Off: a date leaves the calendar once it's marked paid.</p>
+        <button id="calendarFeedMakeBtn" style="margin-top:12px" onclick="makeCalendarFeed()">Make link</button>
+      </div>
+
       <div class="panel" data-settings-section="your-account" id="apiTokensPanel">
         <h2>API tokens</h2>
         <p style="color:var(--muted);margin:0 0 12px;font-size:13px">
@@ -3269,7 +3310,7 @@ const fmtShort = v => {
 //   3. If the change also touches backend behavior, also bump APP_VERSION
 //      in apps/server/app/main.py per the instructions there.
 // ----------------------------------------------------------------------------
-const WEB_VERSION = "1.124.0";
+const WEB_VERSION = "1.125.0";
 
 // --- WEB CHANGELOG ----------------------------------------------------------
 // Format for every new line (keep newest at TOP):
@@ -3279,6 +3320,7 @@ const WEB_VERSION = "1.124.0";
 //
 // When you bump WEB_VERSION, add the matching line here. Do not rewrite
 // history — only append new entries.
+// 1.125.0 (2026-11-28, claude+mkolakowski): (#397) Settings → Sharing → "Calendar links" (#calendarFeedsPanel): name, reaches ahead (30, 90 or 365 days), accounts ticked, Show amounts (off) and Keep dates already paid (on); Make link shows the link once (location.origin + /calendar/<token>.ics, Copy, "Subscribe on this device" as webcal://) with where to paste it; the list says how each link was set and when it was last fetched, with Revoke (GET/POST/DELETE /api/calendar-feeds).
 // 1.124.0 (2026-11-28, claude+mkolakowski): (#396) Needs attention: a strip above "Rest of this month" on the Dashboard (#dashAttention, loadDashAttention/renderDashAttention from GET /api/attention), hidden when empty: Below zero, Past due, Due soon / Coming in and Over budget lines, each with Open (that account's Forecast) or Budgets; five shown, then "Show N more". Settings → Appearance → "Needs attention looks ahead" (3, 7 or 14 days; me.attention_days through PATCH /api/me/preferences; unset = 7).
 // 1.123.0 (2026-11-28, claude+mkolakowski): (#395) Password reset. Admin → Users has "Reset link" (adminResetLink: choiceDialog for 1 hour, 24 hours or 7 days, then the link built from location and the token, with Copy link); the link opens #reset-link/<token>, checked by init() before /api/me (startResetLink, doResetLink in #formReset). "Forgot password?" under Sign in (#formForgot): the two-factor self-reset form when /api/auth/config self_reset_enabled, else "ask whoever runs this instance". Admin → Security → "Forgotten passwords" switch (/api/admin/self-reset). The app dialog gains a <select> (choiceDialog). .auth-ok, .auth-text, .auth-link.
 // 1.122.0 (2026-11-27, claude+mkolakowski): (#394) Reconnect a mailbox without forgetting what was taught. Settings → Email alerts gets a "Reconnect" section above Disconnect (#mailReconnect), always there and outlined in red with a Reconnect button in the notice when the sign-in has lapsed: Microsoft signs in again with a code or the Connect button, Gmail with Connect Gmail again (mailDeviceStart/mailWebStart/mailGmailStart take reconnect, sending reconnect: true), and an IMAP mailbox takes a new app password (mailImapNewPassword → POST /api/mail/imap/password). Its own two-factor code field (mailReconnectCode).
@@ -4412,7 +4454,7 @@ function showPage(name, opts) {
   document.getElementById('navAdmin').classList.toggle('active', name==='admin');
   document.getElementById('navSettings').classList.toggle('active', name==='settings');
   _syncPhoneNav(name);
-  if (name === 'settings') { showSettingsSection(settingsSection, { noHash: true }); loadThemePicker(); markChartPositionRadio(currentChartPosition()); markDisplayPrefs(); loadCategories(); loadTags(); loadTagRules(); loadPermissions(); loadExportAccounts(); loadManageAccounts(); loadBudgets(); loadApiTokens(); loadProfilePicture(); loadChangePassword(); loadTwoFactor(); loadDeleteAccount(); loadBank(); loadMail(); }
+  if (name === 'settings') { showSettingsSection(settingsSection, { noHash: true }); loadThemePicker(); markChartPositionRadio(currentChartPosition()); markDisplayPrefs(); loadCategories(); loadTags(); loadTagRules(); loadPermissions(); loadCalendarFeeds(); loadExportAccounts(); loadManageAccounts(); loadBudgets(); loadApiTokens(); loadProfilePicture(); loadChangePassword(); loadTwoFactor(); loadDeleteAccount(); loadBank(); loadMail(); }
   if (name === 'dashboard') loadDashboard();
   if (name === 'networth') loadNetworth();
   if (name === 'subscriptions') {
@@ -6652,6 +6694,71 @@ function hideNewApiToken() {
   document.getElementById('apiTokenValue').value = '';
   document.getElementById('apiTokenNew').classList.add('hidden');
 }
+// ---------- Calendar links (#397) ----------
+// Each link is set up when it's made (accounts, amounts, how far ahead,
+// paid dates) and shown once; the list says how each was set.
+async function loadCalendarFeeds() {
+  const list = document.getElementById('calendarFeedsList');
+  if (!list) return;
+  const boxes = document.getElementById('calendarFeedAccounts');
+  const ticked = new Set([...boxes.querySelectorAll('input:checked')].map(b => Number(b.value)));
+  boxes.innerHTML = (accounts || []).map(a => `<label style="display:flex;gap:6px;align-items:center;cursor:pointer">
+    <input type="checkbox" value="${a.id}" style="width:auto;margin:0"${ticked.has(a.id) ? ' checked' : ''}> ${escapeHtml(a.name)}</label>`).join('')
+    || '<span style="color:var(--muted)">No accounts yet.</span>';
+  let rows;
+  try { rows = await api('/api/calendar-feeds'); }
+  catch { list.innerHTML = '<span style="color:var(--muted)">Could not load your calendar links. Reload the page to try again.</span>'; return; }
+  if (!rows.length) { list.innerHTML = '<span style="color:var(--muted)">No calendar links yet.</span>'; return; }
+  const names = Object.fromEntries((accounts || []).map(a => [a.id, a.name]));
+  const ahead = { 30: '30 days ahead', 90: '90 days ahead', 365: 'a year ahead' };
+  list.innerHTML = '<ul style="list-style:none;margin:0;padding:0">' + rows.map(f => {
+    const accs = f.account_ids.map(id => names[id]).filter(Boolean);
+    const details = [accs.length ? accs.join(', ') : 'no accounts you can still see', ahead[f.days_ahead] || f.days_ahead + ' days ahead',
+      f.show_amounts ? 'amounts shown' : 'no amounts', f.keep_paid ? 'paid dates kept' : 'paid dates dropped',
+      'made ' + fmtDateTime(f.created_at),
+      f.last_used_at ? 'last fetched ' + new Date(f.last_used_at).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : 'never fetched'];
+    return '<li style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:6px 0;border-bottom:1px solid var(--border)">' +
+      '<strong style="flex:1 1 160px;min-width:0;overflow-wrap:anywhere">' + escapeHtml(f.name) + '</strong>' +
+      '<span style="flex:2 1 260px">' + escapeHtml(details.join(' · ')) + '</span>' +
+      '<button type="button" class="ghost danger" onclick="revokeCalendarFeed(' + f.id + ')">Revoke</button></li>';
+  }).join('') + '</ul>';
+}
+async function makeCalendarFeed() {
+  const nameEl = document.getElementById('calendarFeedName');
+  const name = nameEl.value.trim() || 'Calendar';
+  const ids = [...document.querySelectorAll('#calendarFeedAccounts input:checked')].map(b => Number(b.value));
+  if (!ids.length) { notify('Tick at least one account for the calendar to show.', 'error'); return; }
+  const btn = document.getElementById('calendarFeedMakeBtn');
+  btn.disabled = true;
+  let made;
+  try {
+    made = await api('/api/calendar-feeds', { method: 'POST', body: JSON.stringify({
+      name, account_ids: ids, days_ahead: Number(document.getElementById('calendarFeedDays').value),
+      show_amounts: document.getElementById('calendarFeedAmounts').checked,
+      keep_paid: document.getElementById('calendarFeedPaid').checked }) });
+  } catch (e) { notifyError('Could not make the calendar link', e); return; }
+  finally { btn.disabled = false; }
+  nameEl.value = '';
+  const url = location.origin + '/calendar/' + made.token + '.ics';
+  document.getElementById('calendarFeedValue').value = url;
+  document.getElementById('calendarFeedSubscribe').href = url.replace(/^https?:/, 'webcal:');
+  document.getElementById('calendarFeedNew').classList.remove('hidden');
+  await loadCalendarFeeds();
+}
+async function copyCalendarFeed() {
+  const input = document.getElementById('calendarFeedValue');
+  try { await navigator.clipboard.writeText(input.value); notify('Calendar link copied.'); }
+  catch { input.focus(); input.select(); notify('Select the link and copy it by hand.', 'error'); }
+}
+async function revokeCalendarFeed(id) {
+  if (!await confirmDialog('Calendar apps subscribed to this link stop getting updates, and the dates already there may stay until you remove the calendar from them.',
+                           { title: 'Revoke this calendar link?', okLabel: 'Revoke', danger: true })) return;
+  try { await api('/api/calendar-feeds/' + id, { method: 'DELETE' }); }
+  catch (e) { notifyError('Could not revoke the link', e); return; }
+  notify('Calendar link revoked.');
+  await loadCalendarFeeds();
+}
+
 async function copyApiToken() {
   const input = document.getElementById('apiTokenValue');
   try { await navigator.clipboard.writeText(input.value); notify('Token copied.'); }

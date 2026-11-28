@@ -52,6 +52,8 @@ PUBLIC = {
     ("POST", "/api/auth/reset-link/check"): "a reset link's page, before anyone is signed in; "
                                             "the 256-bit token is the proof (#395)",
     ("POST", "/api/auth/reset-link"): "setting a password with an admin's one-time reset link (#395)",
+    ("GET", "/calendar/{token}.ics"): "a calendar app fetching a person's calendar link; it can't sign in, "
+                                      "so the 256-bit token is the proof (#397)",
     ("POST", "/api/auth/self-reset"): "resetting a forgotten password with a two-factor code, when an "
                                       "admin switched it on; under the sign-in limits (#395)",
     ("POST", "/api/app-sign-in/token"): "an app swapping its one-time code",
@@ -86,6 +88,8 @@ MUST_BE_SESSION_ONLY = {
     ("POST", "/api/app-sign-in"),
     ("PUT", "/api/admin/two-factor"),
     ("POST", "/api/admin/users/{uid}/reset-link"), ("PUT", "/api/admin/self-reset"),
+    ("GET", "/api/calendar-feeds"), ("POST", "/api/calendar-feeds"),
+    ("DELETE", "/api/calendar-feeds/{feed_id}"),
     # Bank sync (#194): connecting holds a bank's credentials. Sync now and
     # GET /api/bank/status are open to tokens since phase 3 (#195).
     ("GET", "/api/bank"), ("POST", "/api/bank/connect"), ("PUT", "/api/bank/links"),

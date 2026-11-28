@@ -194,10 +194,14 @@ A one-page "April 2026: income $X, spending $Y, top 5 categories, top 10
 transactions" PDF is great for personal records and for sharing with a
 spouse/accountant. **Effort: small** using ReportLab or WeasyPrint.
 
-### 20. iCal feed for bills
-A read-only `.ics` URL with one event per upcoming recurring transaction
+### ~~20. iCal feed for bills~~ ✅ **Shipped in v1.104.0.**
+~~A read-only `.ics` URL with one event per upcoming recurring transaction
 lets users see bills in their normal calendar app. Tiny, extremely sticky.
-**Effort: small.**
+**Effort: small.**~~
+
+> **Shipped (1.104.0, #397):** Settings → Sharing → Calendar links, each made
+> with its own accounts, amounts or not, how far ahead and whether paid
+> dates stay.
 
 ### 21. Webhooks
 "Post to URL X when a transaction over $Y posts" or "when balance drops

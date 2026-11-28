@@ -21,7 +21,7 @@ from cryptography.fernet import Fernet
 # already-up-to-date database (use `ADD COLUMN IF NOT EXISTS`,
 # `ON CONFLICT DO NOTHING`, etc).
 # -----------------------------------------------------------------------------
-SCHEMA_VERSION = "42"
+SCHEMA_VERSION = "43"
 
 # --- SCHEMA CHANGELOG ---------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -32,6 +32,11 @@ SCHEMA_VERSION = "42"
 # When you bump SCHEMA_VERSION, add the matching line here. Do not rewrite
 # history — only append new entries.
 #
+# v43 (2026-11-28, claude+mkolakowski): calendar links (#397). New table
+#     calendar_feeds: a person's secret .ics links for their bills and
+#     income (only the SHA-256 of each is kept), each with its name, the
+#     accounts it carries, whether it shows amounts, how far ahead it
+#     reaches and whether paid dates stay. Rows go with their user.
 # v42 (2026-11-28, claude+mkolakowski): how far ahead the Dashboard's
 #     "Needs attention" strip looks (#396). users.attention_days (3, 7 or
 #     14); NULL means unset, which reads as 7.
@@ -1202,6 +1207,33 @@ class PasswordResetLink(Base):
     expires_at = Column(DateTime, nullable=False)
     used_at = Column(DateTime, nullable=True)
 
+
+class CalendarFeed(Base):
+    """A secret calendar link for someone's bills and income (#397).
+
+    A calendar app subscribes to /calendar/<token>.ics; it can't sign in,
+    so the token is the proof. Only its SHA-256 is kept, so the link is
+    shown once, when made. Each link carries the accounts ticked when it
+    was made (`account_ids`, a JSON list; one the person can no longer see
+    is left out), whether events show amounts, how many days ahead it
+    reaches (30, 90 or 365) and whether dates already marked paid stay.
+    Revoking deletes the row; so does any password reset. Rows go with
+    their user via the DB-level ON DELETE CASCADE.
+    """
+    __tablename__ = "calendar_feeds"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     nullable=False, index=True)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    name = Column(String(80), nullable=False)
+    account_ids = Column(String(4000), nullable=False)
+    show_amounts = Column(Boolean, nullable=False, default=False)
+    days_ahead = Column(Integer, nullable=False, default=90)
+    keep_paid = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_used_at = Column(DateTime, nullable=True)
+
+
 def init_db():
     """Create missing tables, then apply in-place column migrations.
 
@@ -1212,6 +1244,8 @@ def init_db():
     from sqlalchemy import text
     Base.metadata.create_all(engine)
     migrations = [
+        # v42 → v43: calendar_feeds (#397)
+        # (Created by Base.metadata.create_all above — boundary marker only.)
         # v41 → v42: how far ahead "Needs attention" looks (#396)
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS attention_days INTEGER",
         # v40 → v41: password_reset_links (#395)

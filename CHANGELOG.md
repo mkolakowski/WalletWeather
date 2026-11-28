@@ -69,15 +69,21 @@ same commit (or session) that introduces it.
 
 ## [Unreleased]
 
-App version: **1.103.0** · Web version: **1.124.0** · Schema version: **42** · iOS version: **0.73.18**
+App version: **1.104.0** · Web version: **1.125.0** · Schema version: **43** · iOS version: **0.73.18**
 
 ### Added
 
 - The Dashboard has a **Needs attention** list above "Rest of this month". It shows what needs doing across your accounts: an account the forecast takes below zero (and the day it happens), bills past their date that aren't marked paid, bills and income due soon, and categories over their budget this month. Each line has a link to the account's Forecast or to Budgets. Five lines show at first, with "Show more" for the rest. The list is hidden when there's nothing, and a line goes away once it's dealt with. "Past due" looks back 30 days. (#396)
+- Settings → Sharing → **Calendar links**: make a secret link your calendar app subscribes to (Apple Calendar, Google Calendar, Outlook), and your bills and income show on the days they fall. When you make each link you choose which accounts it carries, how far ahead it reaches (30 days, 90 days or a year, plus the last 30 days), whether events show amounts (off to start), and whether dates already marked paid stay, shown as "✓ Paid", or leave the calendar. The link is shown once. The list says how each link was set up and when a calendar app last fetched it, and Revoke stops it. (#397)
 - Settings → Appearance → **Needs attention looks ahead** sets how far ahead the list warns about bills due and balances going below zero: 3, 7 or 14 days. It starts at 7. (#396)
+
+### Security
+
+- A calendar link is a secret that works without signing in, so only a fingerprint (SHA-256) of it is stored. It's shown once, making one needs a browser sign-in (an API token can't), and a wrong or revoked link gets a plain "not found". Any password reset (an admin's, a reset link, or your own with two-factor) revokes all your calendar links, as it already stops your API tokens. (#397)
 
 ### Database
 
+- Schema 43 adds the `calendar_feeds` table: one row per calendar link, holding only its fingerprint, its name and the choices it was made with. A person's rows are deleted with them. (#397)
 - Schema 42 adds `users.attention_days`, the choice above. Until you change it, it's empty and reads as 7 days. (#396)
 
 ## [1.102.0] — 2026-11-28

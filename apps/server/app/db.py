@@ -21,7 +21,7 @@ from cryptography.fernet import Fernet
 # already-up-to-date database (use `ADD COLUMN IF NOT EXISTS`,
 # `ON CONFLICT DO NOTHING`, etc).
 # -----------------------------------------------------------------------------
-SCHEMA_VERSION = "40"
+SCHEMA_VERSION = "41"
 
 # --- SCHEMA CHANGELOG ---------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -32,6 +32,11 @@ SCHEMA_VERSION = "40"
 # When you bump SCHEMA_VERSION, add the matching line here. Do not rewrite
 # history — only append new entries.
 #
+# v41 (2026-11-28, claude+mkolakowski): password reset links (#395). New
+#     table password_reset_links: one-time links an admin makes for someone
+#     (only the SHA-256 of each is kept), who made it, when it expires and
+#     was used, and a fingerprint of the password it replaces so any other
+#     password change voids it. Rows go with their user (ON DELETE CASCADE).
 # v40 (2026-11-25, claude+mkolakowski): a profile picture per person
 #     (account-picker phase 1, #377). users.picture_enc (the image, encrypted
 #     like the other *_enc columns), users.picture_type ('image/png',
@@ -1166,6 +1171,30 @@ class RememberedBrowser(Base):
     expires_at = Column(DateTime, nullable=False)
 
 
+
+class PasswordResetLink(Base):
+    """A one-time password reset link an admin made for someone (#395).
+
+    The admin passes the link on; the person opens it and sets a password of
+    their own. Only the SHA-256 of the link's token is kept. A link works
+    once, until `expires_at` (1 hour, 24 hours or 7 days, as the admin
+    picked), and only while the password it was made against is still the
+    one set: `pw_fingerprint` is the SHA-256 of that password hash (of ""
+    for a user with no password), so any other change voids it. Making a new
+    link deletes the person's unused ones. Rows go with their user via the
+    DB-level ON DELETE CASCADE; the admin who made it may be deleted first.
+    """
+    __tablename__ = "password_reset_links"
+    id = Column(Integer, primary_key=True)
+    token_hash = Column(String(64), nullable=False, unique=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"),
+                     nullable=False, index=True)
+    made_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    pw_fingerprint = Column(String(64), nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    used_at = Column(DateTime, nullable=True)
+
 def init_db():
     """Create missing tables, then apply in-place column migrations.
 
@@ -1176,6 +1205,8 @@ def init_db():
     from sqlalchemy import text
     Base.metadata.create_all(engine)
     migrations = [
+        # v40 → v41: password_reset_links (#395)
+        # (Created by Base.metadata.create_all above — boundary marker only.)
         # v39 → v40: a profile picture per person (#377)
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS picture_enc BYTEA",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS picture_type VARCHAR(20)",

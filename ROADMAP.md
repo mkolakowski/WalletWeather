@@ -136,10 +136,15 @@ backup file in Fernet on the way out. Planned as phase 1 of
 with a passphrase (not the Fernet key, so a backup restores on any server),
 and "Download my data" stays as a readable copy.
 
-### 13. Password reset
-There's no self-serve flow today. Even a token-based "admin can issue a
+### ~~13. Password reset~~ ✅ **Shipped in v1.102.0.**
+~~There's no self-serve flow today. Even a token-based "admin can issue a
 reset link" mechanism (no SMTP required for v1) prevents lockouts.
-**Effort: small.** New table for reset tokens, two endpoints, one page.
+**Effort: small.** New table for reset tokens, two endpoints, one page.~~
+
+> **Shipped (1.102.0, #395):** an admin makes a one-time link (1 hour, 24
+> hours or 7 days) in Admin → Users. With Admin → Security → Forgotten
+> passwords on (off by default), people with two-factor can also reset
+> their own password with a code.
 
 ### ~~14. Two-factor authentication (TOTP)~~ ✅ **Shipped in v1.57.0.**
 ~~Standard `pyotp` + a QR code on enrollment. Self-hosted apps with real
@@ -417,5 +422,5 @@ Highest-value remaining items, in priority order:
   transfers, which have both landed.
 - **Split transactions (#9)** — the biggest remaining correctness gap in
   categorization now that tags are in.
-- **Password reset (#13)** and **TOTP (#14)** — natural pair for a 2.0
-  security pass.
+- ~~**Password reset (#13)** and **TOTP (#14)** — natural pair for a 2.0
+  security pass.~~ (TOTP shipped in v1.57.0, password reset in v1.102.0.)

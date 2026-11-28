@@ -508,6 +508,11 @@
   .tab.active { background:var(--panel); color:var(--text); box-shadow:var(--seg-shadow); }
   .auth-error { margin-top:12px; padding:10px; border-radius:6px;
                 background:var(--bad-bg); color:var(--bad); font-size:13px; }
+  .auth-ok { margin-top:12px; padding:10px; border-radius:6px;
+             background:var(--good-bg); color:var(--good); font-size:13px; }
+  .auth-text { margin:0 0 4px; font-size:13px; color:var(--muted); line-height:1.45; }
+  .auth-link { display:block; margin:10px auto 0; background:none; border:0; padding:4px 6px;
+               color:var(--accent); font-size:13px; font-weight:500; cursor:pointer; }
   .divider { display:flex; align-items:center; gap:10px; margin:18px 0;
              color:var(--muted); font-size:12px; }
   .divider::before, .divider::after { content:""; flex:1; height:1px; background:var(--border); }
@@ -1464,7 +1469,42 @@
       <label for="siPass">Password</label>
       <input id="siPass" type="password" autocomplete="current-password">
       <button onclick="doSignin()" style="width:100%;margin-top:12px">Sign in</button>
+      <button type="button" class="auth-link" onclick="showForgot(true)">Forgot password?</button>
     </div>
+
+    <!-- Password reset (#395): "Forgot password?" says to ask an admin for a
+         reset link, or, when an admin has switched it on, resets with a
+         two-factor code. -->
+    <div id="formForgot" class="hidden">
+      <p id="forgotAsk" class="auth-text">Ask whoever runs this instance for a reset link. They make one in
+        Admin → Users, and it lets you choose a new password.</p>
+      <form id="forgotSelf" class="hidden" onsubmit="doSelfReset(event)">
+        <p class="auth-text">If you have two-factor sign-in, set a new password with a code from your
+          authenticator app. Otherwise, ask whoever runs this instance for a reset link.</p>
+        <label for="frEmail">Email</label>
+        <input id="frEmail" type="email" autocomplete="username" required>
+        <label for="frCode">Code from your authenticator app</label>
+        <input id="frCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="40" required>
+        <div style="font-size:12px;color:var(--muted);margin-top:6px">No phone? Type one of your recovery codes instead.</div>
+        <label for="frPass">New password (8+ characters)</label>
+        <input id="frPass" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+        <label for="frPass2">New password again</label>
+        <input id="frPass2" type="password" autocomplete="new-password" maxlength="128" required>
+        <button id="frBtn" type="submit" style="width:100%;margin-top:12px">Set new password</button>
+      </form>
+      <button type="button" class="ghost" style="width:100%;margin-top:8px" onclick="showForgot(false)">Back to sign in</button>
+    </div>
+
+    <!-- An admin's one-time reset link (#395) opens here: #reset-link/<token>. -->
+    <form id="formReset" class="hidden" onsubmit="doResetLink(event)">
+      <p id="rlFor" class="auth-text"></p>
+      <input id="rlEmail" type="email" autocomplete="username" readonly hidden>
+      <label for="rlPass">New password (8+ characters)</label>
+      <input id="rlPass" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+      <label for="rlPass2">New password again</label>
+      <input id="rlPass2" type="password" autocomplete="new-password" maxlength="128" required>
+      <button id="rlBtn" type="submit" style="width:100%;margin-top:12px">Set new password</button>
+    </form>
 
     <form id="formTwoFactor" class="hidden" onsubmit="doSigninCode(event)">
       <label for="siCode">Code from your authenticator app</label>
@@ -1492,6 +1532,7 @@
     </div>
 
     <div id="authError" class="auth-error hidden"></div>
+    <div id="authOk" class="auth-ok hidden" role="status"></div>
 
     <div id="googleWrap" class="hidden">
       <div class="divider"><span>or</span></div>
@@ -2457,6 +2498,20 @@
         <div id="adminTwoFactorStatus" style="margin-top:8px;font-size:12px;color:var(--muted)"></div>
       </div>
 
+      <div class="panel" data-admin-section="security" id="adminSelfReset">
+        <h2>Forgotten passwords</h2>
+        <p style="color:var(--muted);margin:0 0 12px;font-size:13px">
+          You can always make someone a one-time reset link in Admin → Users. With this on, people who have
+          two-factor sign-in can also reset their own password from the sign-in page, with their email and a
+          code from their authenticator app or a recovery code. The code then guards the account on its own,
+          so leave this off if a lost phone worries you more than a forgotten password.
+        </p>
+        <label style="display:flex;gap:8px;align-items:center;font-size:14px;cursor:pointer">
+          <input id="adminSelfResetOn" type="checkbox" style="width:auto;margin:0" onchange="saveAdminSelfReset()">
+          Let people with two-factor reset their own password</label>
+        <div id="adminSelfResetStatus" style="margin-top:8px;font-size:12px;color:var(--muted)"></div>
+      </div>
+
       <div class="panel" data-admin-section="bank" id="adminBankSync">
         <h2>Bank sync</h2>
         <p style="color:var(--muted);margin:0 0 12px;font-size:13px">
@@ -3123,6 +3178,7 @@
     <div id="appDialogField" class="hidden">
       <label id="appDialogLabel" for="appDialogInput"></label>
       <input id="appDialogInput" autocomplete="off">
+      <select id="appDialogSelect" class="hidden"></select>
       <div id="appDialogErr" class="dlg-err" role="alert"></div>
     </div>
     <div class="dlg-actions">
@@ -3181,7 +3237,7 @@ const fmtShort = v => {
 //   3. If the change also touches backend behavior, also bump APP_VERSION
 //      in apps/server/app/main.py per the instructions there.
 // ----------------------------------------------------------------------------
-const WEB_VERSION = "1.122.0";
+const WEB_VERSION = "1.123.0";
 
 // --- WEB CHANGELOG ----------------------------------------------------------
 // Format for every new line (keep newest at TOP):
@@ -3191,6 +3247,7 @@ const WEB_VERSION = "1.122.0";
 //
 // When you bump WEB_VERSION, add the matching line here. Do not rewrite
 // history — only append new entries.
+// 1.123.0 (2026-11-28, claude+mkolakowski): (#395) Password reset. Admin → Users has "Reset link" (adminResetLink: choiceDialog for 1 hour, 24 hours or 7 days, then the link built from location and the token, with Copy link); the link opens #reset-link/<token>, checked by init() before /api/me (startResetLink, doResetLink in #formReset). "Forgot password?" under Sign in (#formForgot): the two-factor self-reset form when /api/auth/config self_reset_enabled, else "ask whoever runs this instance". Admin → Security → "Forgotten passwords" switch (/api/admin/self-reset). The app dialog gains a <select> (choiceDialog). .auth-ok, .auth-text, .auth-link.
 // 1.122.0 (2026-11-27, claude+mkolakowski): (#394) Reconnect a mailbox without forgetting what was taught. Settings → Email alerts gets a "Reconnect" section above Disconnect (#mailReconnect), always there and outlined in red with a Reconnect button in the notice when the sign-in has lapsed: Microsoft signs in again with a code or the Connect button, Gmail with Connect Gmail again (mailDeviceStart/mailWebStart/mailGmailStart take reconnect, sending reconnect: true), and an IMAP mailbox takes a new app password (mailImapNewPassword → POST /api/mail/imap/password). Its own two-factor code field (mailReconnectCode).
 // 1.121.0 (2026-11-27, claude+mkolakowski): (#208) Email alerts from Gmail and other mailboxes. Settings → Email alerts offers a card per way you're allowed (/api/mail providers_allowed): Microsoft 365 (as before), Connect Gmail (mailGmailStart → POST /api/mail/gmail/web, shown only when gmail_available) and "Gmail or another mailbox" (an address, an app password and, when the server lists more than one, the mail server from imap_hosts; mailImapConnect → POST /api/mail/imap). The two-factor code field is shared. Once connected, the wording follows the provider (MAIL_HOW: "signed in with Google", "with an app password", the Gmail label tip, who no longer accepts the sign-in). Admin → Users gets a tick each for Gmail sign-in and Gmail or other (IMAP), offered when /api/admin/mail-alerts says gmail_configured or lists imap_hosts; the admin status line says what's set up.
 // 1.120.0 (2026-11-26, claude+mkolakowski): (#390) "Recurring transaction" now reads "bill or income" (help texts and the update, delete and restore dialogs, and their titles); wording only.
@@ -4139,13 +4196,26 @@ function _openAppDialog(o) {
   const field = document.getElementById('appDialogField');
   const input = document.getElementById('appDialogInput');
   const errEl = document.getElementById('appDialogErr');
+  const select = document.getElementById('appDialogSelect');
+  // choiceDialog passes options: a <select> stands in for the text field.
+  const isChoice = !!(o.input && o.input.options);
   field.classList.toggle('hidden', !o.input);
+  input.classList.toggle('hidden', isChoice);
+  select.classList.toggle('hidden', !isChoice);
   errEl.textContent = '';
   if (o.input) {
-    document.getElementById('appDialogLabel').textContent = o.input.label || '';
-    input.type = o.input.type || 'text';
-    input.value = o.input.value || '';
-    input.maxLength = o.input.maxLength || 524288;
+    const labelEl = document.getElementById('appDialogLabel');
+    labelEl.textContent = o.input.label || '';
+    labelEl.htmlFor = isChoice ? 'appDialogSelect' : 'appDialogInput';
+    if (isChoice) {
+      select.innerHTML = o.input.options.map(([v, l]) =>
+        `<option value="${escapeAttr(v)}">${escapeHtml(l)}</option>`).join('');
+      select.value = o.input.value || o.input.options[0][0];
+    } else {
+      input.type = o.input.type || 'text';
+      input.value = o.input.value || '';
+      input.maxLength = o.input.maxLength || 524288;
+    }
   }
   const ok = document.getElementById('appDialogOk');
   ok.textContent = o.okLabel || 'OK';
@@ -4165,7 +4235,7 @@ function _openAppDialog(o) {
     document.getElementById('appDialogForm').onsubmit = (ev) => {
       ev.preventDefault();
       if (o.input) {
-        const v = input.value;
+        const v = isChoice ? select.value : input.value;
         const problem = o.input.validate ? o.input.validate(v) : '';
         if (problem) { errEl.textContent = problem; input.focus(); return; }
         finish(v);
@@ -4174,7 +4244,8 @@ function _openAppDialog(o) {
       }
     };
     if (typeof dlg.showModal === 'function') dlg.showModal(); else dlg.setAttribute('open', '');
-    if (o.input) { input.focus(); input.select(); }
+    if (isChoice) select.focus();
+    else if (o.input) { input.focus(); input.select(); }
     else (o.danger ? cancel : ok).focus();
   });
 }
@@ -4194,6 +4265,14 @@ async function promptDialog(label, value, opts) {
   return _openAppDialog({ title: opts.title || '', message: opts.message || '', okLabel: opts.okLabel || 'Save',
                           input: { label, value: value || '', type: opts.type, maxLength: opts.maxLength,
                                    validate: opts.validate } });
+}
+
+// choiceDialog(label, [[value, text], ...], {title, okLabel, message, value})
+// → the value picked, or null if cancelled.
+async function choiceDialog(label, options, opts) {
+  opts = opts || {};
+  return _openAppDialog({ title: opts.title || '', message: opts.message || '', okLabel: opts.okLabel || 'OK',
+                          input: { label, options, value: opts.value } });
 }
 
 // Every page gets its own URL hash so a refresh (or the browser's back and
@@ -4233,6 +4312,10 @@ function _hashSub() {
 }
 
 window.addEventListener('popstate', () => {
+  // A reset link pasted into a tab already open on the app (#395) changes
+  // only the hash, so the page doesn't reload: open the reset form here.
+  const resetToken = _resetLinkToken();
+  if (resetToken) { startResetLink(resetToken); return; }
   showPage(_pageFromHash(), { fromPopState: true, sub: _hashSub() });
 });
 
@@ -6913,6 +6996,7 @@ async function init() {
     const cfg = await fetch('/api/auth/config').then(r=>r.json());
     if (cfg.app_title) applyAppTitle(cfg.app_title);
     window._googleEnabled = !!cfg.google_enabled;  // showSigninCode puts the button back
+    window._selfResetEnabled = !!cfg.self_reset_enabled;  // "Forgot password?" (#395)
     if (cfg.google_enabled) document.getElementById('googleWrap').classList.remove('hidden');
     if (!cfg.registration_enabled) document.getElementById('tabSignup').classList.add('hidden');
     if (cfg.registration_code_required) document.getElementById('suCodeWrap').classList.remove('hidden');
@@ -6924,6 +7008,9 @@ async function init() {
     }
     applyVersionFooter(cfg);
   } catch {}
+  // An admin's reset link (#395) opens the reset form, signed in or not.
+  const resetToken = _resetLinkToken();
+  if (resetToken) { startResetLink(resetToken); return; }
   try { me = await api('/api/me'); }
   catch (e) {
     // A network failure (offline, or a Cloudflare session that expired while
@@ -7052,6 +7139,131 @@ async function doSigninCode(ev) {
     // Expired: back to the email and password, keeping the reason on screen.
     if (res.status === 401 && /expired/.test(msg)) showSigninCode(false);
     showAuthError(msg);
+  } catch (e) { showAuthError('Network error'); }
+  finally { btn.disabled = false; }
+}
+
+// Password reset (#395). One panel of the sign-in card shows at a time:
+// sign in (with its tabs and Google), "Forgot password?", or a reset link.
+function _authPanel(which) {
+  const signin = which === 'signin';
+  document.getElementById('formSignin').classList.toggle('hidden', !signin);
+  document.getElementById('formSignup').classList.add('hidden');
+  document.getElementById('formTwoFactor').classList.add('hidden');
+  document.querySelector('#login .tabs').classList.toggle('hidden', !signin);
+  document.getElementById('googleWrap').classList.toggle('hidden', !signin || !window._googleEnabled);
+  document.getElementById('formForgot').classList.toggle('hidden', which !== 'forgot');
+  document.getElementById('formReset').classList.toggle('hidden', which !== 'reset');
+  document.getElementById('authError').classList.add('hidden');
+  document.getElementById('authOk').classList.add('hidden');
+  if (signin) switchTab('signin');
+}
+function showAuthOk(msg) {
+  document.getElementById('authError').classList.add('hidden');
+  const el = document.getElementById('authOk');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+function _samePasswords(a, b) {
+  if (a.length < 8) { showAuthError('The new password needs at least 8 characters.'); return false; }
+  if (a !== b) { showAuthError('The two passwords don\u2019t match.'); return false; }
+  return true;
+}
+function showForgot(on) {
+  if (!on) { _authPanel('signin'); return; }
+  _authPanel('forgot');
+  const self = !!window._selfResetEnabled;
+  document.getElementById('forgotAsk').classList.toggle('hidden', self);
+  document.getElementById('forgotSelf').classList.toggle('hidden', !self);
+  if (self) {
+    const email = document.getElementById('frEmail');
+    if (!email.value) email.value = document.getElementById('siEmail').value.trim();
+    ['frCode', 'frPass', 'frPass2'].forEach(id => { document.getElementById(id).value = ''; });
+    (email.value ? document.getElementById('frCode') : email).focus();
+  }
+}
+async function doSelfReset(ev) {
+  ev.preventDefault();
+  const email = document.getElementById('frEmail').value.trim();
+  const pass = document.getElementById('frPass').value;
+  if (!_samePasswords(pass, document.getElementById('frPass2').value)) return;
+  const btn = document.getElementById('frBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/auth/self-reset', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ email, code: document.getElementById('frCode').value, new_password: pass })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      document.getElementById('frCode').value = '';
+      return showAuthError(typeof err.detail === 'string' ? err.detail : 'That didn\u2019t work. Try again.');
+    }
+    _authPanel('signin');
+    document.getElementById('siEmail').value = email;
+    document.getElementById('siPass').value = '';
+    showAuthOk('Your password is changed, and you\u2019re signed out everywhere. Sign in with the new one.');
+    document.getElementById('siPass').focus();
+  } catch (e) { showAuthError('Network error'); }
+  finally { btn.disabled = false; }
+}
+let _resetToken = null;
+// The token of an admin's reset link in the address (#reset-link/<token>), or null.
+function _resetLinkToken() {
+  const m = /^#reset-link\/([A-Za-z0-9_-]{20,100})$/.exec(location.hash);
+  return m ? m[1] : null;
+}
+function _leaveResetLink() {
+  _resetToken = null;
+  history.replaceState(null, '', location.pathname + location.search);
+}
+async function startResetLink(token) {
+  showLogin();
+  _authPanel('reset');
+  _resetToken = token;
+  document.getElementById('rlFor').textContent = 'Checking the link\u2026';
+  document.getElementById('rlBtn').disabled = true;
+  try {
+    const res = await fetch('/api/auth/reset-link/check', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ token })
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      _leaveResetLink();
+      _authPanel('signin');
+      return showAuthError(typeof body.detail === 'string' ? body.detail : 'This reset link doesn\u2019t work.');
+    }
+    document.getElementById('rlEmail').value = body.email;
+    document.getElementById('rlFor').textContent = 'Choose a new password for ' + body.email + '.'
+      + (body.two_factor ? ' Two-factor sign-in stays on, so you\u2019ll still be asked for a code.' : '');
+    document.getElementById('rlBtn').disabled = false;
+    document.getElementById('rlPass').focus();
+  } catch (e) {
+    document.getElementById('rlFor').textContent = '';
+    showAuthError('Network error. Reload the page to try the link again.');
+  }
+}
+async function doResetLink(ev) {
+  ev.preventDefault();
+  const pass = document.getElementById('rlPass').value;
+  if (!_samePasswords(pass, document.getElementById('rlPass2').value)) return;
+  const btn = document.getElementById('rlBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/auth/reset-link', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ token: _resetToken, new_password: pass })
+    });
+    const body = await res.json().catch(() => ({}));
+    const msg = typeof body.detail === 'string' ? body.detail : 'That didn\u2019t work. Try again.';
+    if (res.status === 404) { _leaveResetLink(); _authPanel('signin'); return showAuthError(msg); }
+    if (!res.ok) return showAuthError(msg);
+    _leaveResetLink();
+    _authPanel('signin');
+    document.getElementById('siEmail').value = body.email || '';
+    document.getElementById('siPass').value = '';
+    showAuthOk('Your new password is set. Sign in with it.');
+    document.getElementById('siPass').focus();
   } catch (e) { showAuthError('Network error'); }
   finally { btn.disabled = false; }
 }
@@ -10159,6 +10371,7 @@ async function importBackup() {
 function loadAdminPage() {
   loadAdminAppTitle();
   loadAdminTwoFactor();
+  loadAdminSelfReset();
   loadAdminBankSync();
   loadAdminMail();
   loadAdminUsers();
@@ -10193,6 +10406,38 @@ async function saveAdminTwoFactor() {
   try {
     _adminTwoFactorShow(await api('/api/admin/two-factor', { method: 'PUT', body: JSON.stringify({ required: want }) }));
     notify(want ? 'Two-factor sign-in is now required.' : 'Two-factor sign-in is no longer required.');
+  } catch (e) {
+    box.checked = !want;
+    status.textContent = errText(e);
+    status.style.color = 'var(--bad)';
+  } finally { box.disabled = false; }
+}
+
+// Admin → "Forgotten passwords" (#395): whether people with two-factor may
+// reset their own password from the sign-in page. Off by default.
+function _adminSelfResetShow(data) {
+  document.getElementById('adminSelfResetOn').checked = data.enabled;
+  const n = data.users_able;
+  const status = document.getElementById('adminSelfResetStatus');
+  status.style.color = '';
+  status.textContent = (data.enabled ? 'On. ' : 'Off. ')
+    + (n === 0 ? 'Nobody has two-factor sign-in yet, so nobody could use it.'
+               : n + ' ' + (n === 1 ? 'person has' : 'people have') + ' two-factor sign-in'
+                 + (data.enabled ? ' and can reset their own password.' : '.'));
+}
+async function loadAdminSelfReset() {
+  try { _adminSelfResetShow(await api('/api/admin/self-reset')); }
+  catch (e) { document.getElementById('adminSelfResetStatus').textContent = 'Failed to load: ' + errText(e); }
+}
+async function saveAdminSelfReset() {
+  const box = document.getElementById('adminSelfResetOn');
+  const status = document.getElementById('adminSelfResetStatus');
+  const want = box.checked;
+  box.disabled = true;
+  try {
+    _adminSelfResetShow(await api('/api/admin/self-reset', { method: 'PUT', body: JSON.stringify({ enabled: want }) }));
+    notify(want ? 'People with two-factor can now reset their own password.'
+                : 'Only a reset link from an admin resets a password now.');
   } catch (e) {
     box.checked = !want;
     status.textContent = errText(e);
@@ -12335,6 +12580,7 @@ async function loadAdminUsers() {
           <button class="ghost" onclick="adminToggleDisable(${u.id}, ${!u.disabled})" title="${u.disabled ? 'Enable' : 'Disable'}">
             ${u.disabled ? 'Enable' : 'Disable'}
           </button>
+          ${u.disabled ? '' : `<button class="ghost" onclick="adminResetLink(${u.id}, '${escapeAttr(u.email)}')" title="Make a one-time link that lets them choose a new password">Reset link</button>`}
           <button class="ghost" onclick="adminResetPassword(${u.id})">Reset password</button>
           ${u.two_factor_enabled ? `<button class="ghost" onclick="adminTwoFactorOff(${u.id})" title="Switch off two-factor sign-in">Two-factor off</button>` : ''}
           <button class="danger" onclick="adminDeleteUser(${u.id}, '${escapeAttr(u.email)}')">Delete</button>
@@ -12470,6 +12716,30 @@ async function adminTwoFactorOff(uid) {
   }
   notify('Two-factor sign-in is off for that user.');
   await loadAdminUsers();
+}
+
+// A one-time reset link (#395): the admin picks how long it works, then
+// sends it on themselves. Only the token comes from the server; the link
+// points at this page, so it's right behind any proxy.
+async function adminResetLink(uid, email) {
+  const hours = await choiceDialog('The link works for', [['1', '1 hour'], ['24', '24 hours'], ['168', '7 days']], {
+    title: 'Reset link for ' + email, value: '24', okLabel: 'Make link',
+    message: 'Makes a one-time link that lets them choose a new password. You send it to them yourself. '
+      + 'Their two-factor sign-in stays on, and making a new link stops any older one.' });
+  if (!hours) return;
+  let made;
+  try {
+    made = await api('/api/admin/users/' + uid + '/reset-link', { method: 'POST', body: JSON.stringify({ hours: Number(hours) }) });
+  } catch (e) { notifyError('That didn\u2019t work', e); return; }
+  const url = location.origin + location.pathname + '#reset-link/' + made.token;
+  const until = new Date(made.expires_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  let note = 'Send this to ' + email + ' only: anyone with it can set their password. It works once, until ' + until + '.';
+  for (;;) {
+    const r = await promptDialog('Reset link', url, { title: 'Reset link for ' + email, okLabel: 'Copy link', message: note });
+    if (r === null) return;
+    try { await navigator.clipboard.writeText(url); notify('Link copied.', 'ok'); return; }
+    catch { note = 'Copying didn\u2019t work here. Select the link and copy it yourself. It works once, until ' + until + '.'; }
+  }
 }
 
 async function adminResetPassword(uid) {

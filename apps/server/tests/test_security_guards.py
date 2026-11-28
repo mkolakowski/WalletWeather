@@ -49,6 +49,11 @@ PUBLIC = {
     ("POST", "/api/auth/login"): "signing in",
     ("POST", "/api/auth/login/two-factor"): "the code step of signing in",
     ("POST", "/api/auth/token"): "an app signing in with a password",
+    ("POST", "/api/auth/reset-link/check"): "a reset link's page, before anyone is signed in; "
+                                            "the 256-bit token is the proof (#395)",
+    ("POST", "/api/auth/reset-link"): "setting a password with an admin's one-time reset link (#395)",
+    ("POST", "/api/auth/self-reset"): "resetting a forgotten password with a two-factor code, when an "
+                                      "admin switched it on; under the sign-in limits (#395)",
     ("POST", "/api/app-sign-in/token"): "an app swapping its one-time code",
     ("GET", "/auth/login"): "starts Google sign-in",
     ("GET", "/auth/callback"): "Google sign-in returns here",
@@ -80,6 +85,7 @@ MUST_BE_SESSION_ONLY = {
     ("DELETE", "/api/me/remembered-browsers/{browser_id}"),
     ("POST", "/api/app-sign-in"),
     ("PUT", "/api/admin/two-factor"),
+    ("POST", "/api/admin/users/{uid}/reset-link"), ("PUT", "/api/admin/self-reset"),
     # Bank sync (#194): connecting holds a bank's credentials. Sync now and
     # GET /api/bank/status are open to tokens since phase 3 (#195).
     ("GET", "/api/bank"), ("POST", "/api/bank/connect"), ("PUT", "/api/bank/links"),

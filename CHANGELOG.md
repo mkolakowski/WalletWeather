@@ -69,7 +69,20 @@ same commit (or session) that introduces it.
 
 ## [Unreleased]
 
-App version: **1.101.0** · Web version: **1.122.0** · Schema version: **40** · iOS version: **0.73.18**
+App version: **1.102.0** · Web version: **1.123.0** · Schema version: **41** · iOS version: **0.73.18**
+
+### Added
+
+- Admin → Users has a **Reset link** button: pick how long it works (1 hour, 24 hours or 7 days), copy the link and send it to the person yourself, by message or in person. Opening it lets them choose a new password of their own, so you never have to make one up and pass it on. A link works once. It stops working when it expires, when you make a newer one for the same person, or when their password changes another way. Using it signs them out everywhere and stops their API tokens and iPhone app sign-ins, as an admin's typed reset already did. Their two-factor sign-in stays on, so they still need their code to sign in. Typing a new password for someone (Reset password) is still there. (#395)
+- The sign-in page has **Forgot password?**. Out of the box it says to ask whoever runs the instance for a reset link. An admin can switch on Admin → Security → **Forgotten passwords**, which is off by default. Then people who have two-factor sign-in can set a new password themselves with their email and a code from their authenticator app, or a recovery code. (#395)
+
+### Security
+
+- Resetting your own password with a two-factor code counts toward the same limits as signing in: five wrong tries in 15 minutes and that email is held back for a while, from that address and in total. The answer to a wrong code, an email with no account and an account without two-factor reads exactly the same, so the page never says who has an account. Only a fingerprint (SHA-256) of each reset link is stored, and making a link needs an admin signed in through a browser; an admin API token can't. (#395)
+
+### Database
+
+- Schema 41 adds the `password_reset_links` table: one row per link an admin makes, holding only the link's SHA-256, whose it is, who made it, when it expires and when it was used. A person's rows are deleted with them. Backups don't include it. (#395)
 
 ## [1.101.0] — 2026-11-27
 

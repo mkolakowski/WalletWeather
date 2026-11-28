@@ -29,7 +29,7 @@ from urllib.parse import urlencode, urlsplit
 #      bump the WEB_VERSION constant in that file per the instructions
 #      at the top of it.
 # -----------------------------------------------------------------------------
-APP_VERSION = "1.101.0"
+APP_VERSION = "1.102.0"
 
 # --- APP CHANGELOG ------------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -41,6 +41,16 @@ APP_VERSION = "1.101.0"
 # history — only append new entries. If multiple changes ship in one
 # version, use a short multi-line entry under a single version header.
 #
+# 1.102.0 (2026-11-28, claude+mkolakowski): password reset by a one-time
+#     link, or by two-factor (#395). POST /api/admin/users/{uid}/reset-link
+#     {hours: 1|24|168} (browser session admin) returns a token; POST
+#     /api/auth/reset-link/check {token} and POST /api/auth/reset-link
+#     {token, new_password} (public) use it once. POST /api/auth/self-reset
+#     {email, code, new_password} (public, under the sign-in limits) when
+#     GET/PUT /api/admin/self-reset has it on (off by default);
+#     /api/auth/config gains self_reset_enabled. Schema 41
+#     (password_reset_links). Audit password_reset_link_made and
+#     self_reset_setting_changed; password_reset's detail says how.
 # 1.101.0 (2026-11-27, claude+mkolakowski): reconnect a mailbox in place,
 #     keeping the banks taught, the folder and the log (#394). MailCodeIn
 #     gains `reconnect`: POST /api/mail/microsoft/device, .../web and
@@ -714,7 +724,7 @@ from .db import (
     init_db, get_db, User, Account, RecurringTransaction, Transaction, Category,
     AccountPermission, AccountInvitation, BackupSchedule, AdminSetting, Transfer, CategoryBudget,
     Tag, TransactionTag, RecurringTag, TagRule, SavedReport, RecurringSkip,
-    ApiToken, AuditEvent, AppSignInCode, RecoveryCode, RememberedBrowser, SessionLocal,
+    ApiToken, AuditEvent, AppSignInCode, RecoveryCode, RememberedBrowser, PasswordResetLink, SessionLocal,
     BankConnection, BankAccess, BankKeys, BankAccountLink, BankLinkAttempt, BankCategoryMap, BankSyncRun, MailAccess, MailConnection, MailSender, MailAlertKind,
     MailUnread, MailCheckRun, encrypt_str, decrypt_str, SCHEMA_VERSION,
 )
@@ -1588,6 +1598,9 @@ def auth_config(db: Session = Depends(get_db)):
         "app_version": APP_VERSION,
         "schema_version": SCHEMA_VERSION,
         "app_title": get_app_title(db),
+        # The sign-in page's "Forgot password?" offers the two-factor reset
+        # when this is true, and says to ask an admin when it isn't (#395).
+        "self_reset_enabled": self_reset_enabled(db),
     }
 
 
@@ -2512,6 +2525,219 @@ def change_password(payload: PasswordChangeIn, request: Request,
     db.commit()
     record_event(db, "password_changed", request, user=user)
     return {"ok": True}
+
+
+# ---------- Password reset: by a link, or by two-factor (#395) ----------
+# Decided 2026-11-28 (#395): an admin makes a one-time link for someone and
+# passes it on (there's no email server); it lasts 1 hour, 24 hours or 7
+# days as the admin picks, and sets a new password and nothing else, so
+# two-factor stays on. An admin may still type a password for someone.
+# Someone with two-factor on may reset their own password with their email
+# and a code, once an admin has switched that on (off by default). Every
+# reset does what an admin's typed reset does: every browser signed out and
+# forgotten, API tokens stopped.
+RESET_LINK_HOURS = (1, 24, 168)
+SELF_RESET_KEY = "self_reset_two_factor"
+RESET_LINK_GONE = "This reset link has expired or was already used. Ask your admin for a new one."
+SELF_RESET_REFUSED = ("That email and code don't match an account that can reset its own "
+                      "password. Check them, or ask your admin for a reset link.")
+
+
+def self_reset_enabled(db: Session) -> bool:
+    row = db.get(AdminSetting, SELF_RESET_KEY)
+    return bool(row and row.value == "true")
+
+
+def _password_fingerprint(user: User) -> str:
+    return hashlib.sha256((user.password_hash or "").encode()).hexdigest()
+
+
+def _reset_link_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _live_reset_link(db: Session, token: str) -> tuple[PasswordResetLink, User]:
+    """The unused, unexpired link for this token and its user, or 404. A
+    link made against a password that has since changed, or for a user now
+    disabled, counts as gone too."""
+    row = (db.query(PasswordResetLink)
+           .filter(PasswordResetLink.token_hash == _reset_link_hash(token),
+                   PasswordResetLink.used_at.is_(None),
+                   PasswordResetLink.expires_at > datetime.utcnow())
+           .first()) if token else None
+    target = db.get(User, row.user_id) if row else None
+    if (not row or not target or target.disabled
+            or row.pw_fingerprint != _password_fingerprint(target)):
+        raise HTTPException(404, RESET_LINK_GONE)
+    return row, target
+
+
+def _reset_password(db: Session, target: User, new_password: str) -> None:
+    """Set a password by a reset: every browser signed out and forgotten,
+    API tokens stopped, unused reset links deleted. The caller commits."""
+    target.password_hash = hash_password(new_password)
+    _forget_browsers(db, target)
+    _end_other_sessions(None, target)
+    (db.query(ApiToken).filter(ApiToken.owner_id == target.id, ApiToken.revoked_at.is_(None))
+     .update({ApiToken.revoked_at: datetime.utcnow()}, synchronize_session=False))
+    (db.query(PasswordResetLink)
+     .filter(PasswordResetLink.user_id == target.id, PasswordResetLink.used_at.is_(None))
+     .delete(synchronize_session=False))
+
+
+class ResetLinkMakeIn(BaseModel):
+    hours: int = 24
+
+
+@app.post("/api/admin/users/{uid}/reset-link")
+def admin_make_reset_link(uid: int, payload: ResetLinkMakeIn, request: Request,
+                          user: User = Depends(current_session_admin),
+                          db: Session = Depends(get_db)):
+    """Make a one-time reset link for a user. A browser session only, so an
+    admin API token can't take over an account. Only the token is returned;
+    the web page puts it in a link to itself. A new link voids older ones."""
+    if payload.hours not in RESET_LINK_HOURS:
+        raise HTTPException(400, "A reset link lasts 1 hour, 24 hours or 7 days.")
+    target = db.get(User, uid)
+    if not target:
+        raise HTTPException(404, "User not found")
+    if is_demo_email(target.email):
+        raise HTTPException(403, "The demo user's password can't be changed.")
+    if target.disabled:
+        raise HTTPException(409, "This user is disabled. Enable them first, then make a link.")
+    token = secrets.token_urlsafe(32)
+    expires = datetime.utcnow() + timedelta(hours=payload.hours)
+    (db.query(PasswordResetLink)
+     .filter(PasswordResetLink.user_id == target.id, PasswordResetLink.used_at.is_(None))
+     .delete(synchronize_session=False))
+    db.add(PasswordResetLink(token_hash=_reset_link_hash(token), user_id=target.id,
+                             made_by_id=user.id, pw_fingerprint=_password_fingerprint(target),
+                             expires_at=expires))
+    db.commit()
+    record_event(db, "password_reset_link_made", request, user=user,
+                 detail=f"{audit_target(user, target.id)}; {payload.hours} h")
+    return {"token": token, "expires_at": expires.isoformat() + "Z", "hours": payload.hours,
+            "email": target.email}
+
+
+class ResetLinkCheckIn(BaseModel):
+    token: str = Field(max_length=100)
+
+
+class ResetLinkUseIn(ResetLinkCheckIn):
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+@app.post("/api/auth/reset-link/check")
+def reset_link_check(payload: ResetLinkCheckIn, db: Session = Depends(get_db)):
+    """Whether a reset link still works, and whose it is, so the page can
+    say "a new password for …" before anything is typed. POST, so the token
+    stays out of the address in logs."""
+    row, target = _live_reset_link(db, payload.token)
+    return {"email": target.email, "expires_at": row.expires_at.isoformat() + "Z",
+            "two_factor": target.totp_enabled_at is not None}
+
+
+@app.post("/api/auth/reset-link")
+def reset_link_use(payload: ResetLinkUseIn, request: Request, db: Session = Depends(get_db)):
+    """Set a new password with a reset link. Doesn't sign in: the person
+    signs in with the new password next (and their code, with two-factor)."""
+    row, target = _live_reset_link(db, payload.token)
+    # Spent by one UPDATE, so two requests with the same link can't both win.
+    won = (db.query(PasswordResetLink)
+           .filter(PasswordResetLink.id == row.id, PasswordResetLink.used_at.is_(None))
+           .update({PasswordResetLink.used_at: datetime.utcnow()}, synchronize_session=False))
+    if not won:
+        db.rollback()
+        raise HTTPException(404, RESET_LINK_GONE)
+    _reset_password(db, target, payload.new_password)
+    db.commit()
+    record_event(db, "password_reset", request, user=target, detail="by link")
+    return {"ok": True, "email": target.email}
+
+
+class SelfResetIn(BaseModel):
+    email: str = Field(max_length=EMAIL_MAX)
+    code: str = Field(max_length=40)
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+@app.post("/api/auth/self-reset")
+def self_reset(payload: SelfResetIn, request: Request, db: Session = Depends(get_db)):
+    """Reset your own password with your email and a two-factor code (or a
+    recovery code), when an admin has switched it on. Every refusal reads
+    the same, so it never says which emails have an account or two-factor.
+    Under the sign-in limits: a wrong code counts as a failed sign-in for
+    the email and address, and against the user's code limit."""
+    if not self_reset_enabled(db):
+        raise HTTPException(403, "Resetting your own password isn't switched on here. "
+                                 "Ask your admin for a reset link.")
+    email = payload.email.strip().lower()[:EMAIL_MAX]
+    ip = client_ip(request)
+    wait = _login_retry_after(db, email, ip) or _wide_login_retry_after(db, email, ip)
+    user = db.query(User).filter_by(email=email).first()
+    able = (user is not None and not user.disabled and user.password_hash is not None
+            and user.totp_enabled_at is not None and not is_demo_email(user.email))
+    if able:
+        wait = max(wait, _code_retry_after(db, user))
+    if wait:
+        _refuse_blocked(db, request, wait, email, user=user)
+    if not able:
+        record_event(db, "login_failed", request, user=user, email=email,
+                     detail="self reset; not able")
+        raise HTTPException(401, SELF_RESET_REFUSED)
+    how = _use_two_factor_code(db, user, payload.code)
+    if not how:
+        record_event(db, "login_failed", request, user=user, email=email,
+                     detail="self reset; " + WRONG_CODE)
+        raise HTTPException(401, SELF_RESET_REFUSED)
+    _reset_password(db, user, payload.new_password)
+    db.commit()
+    if how == "recovery code":
+        record_event(db, "recovery_code_used", request, user=user,
+                     detail=f"{_recovery_codes_left(db, user)} left")
+    record_event(db, "password_reset", request, user=user, detail="self, " + how)
+    return {"ok": True}
+
+
+class SelfResetSettingIn(BaseModel):
+    enabled: bool
+
+
+def _users_able_to_self_reset(db: Session) -> int:
+    rows = (db.query(User.email)
+            .filter(User.password_hash.isnot(None), User.totp_enabled_at.isnot(None),
+                    User.disabled.is_(False))
+            .all())
+    return sum(1 for (email,) in rows if not is_demo_email(email))
+
+
+@app.get("/api/admin/self-reset")
+def admin_get_self_reset(user: User = Depends(current_admin), db: Session = Depends(get_db)):
+    """Whether people with two-factor may reset their own password, and how
+    many could."""
+    return {"enabled": self_reset_enabled(db), "users_able": _users_able_to_self_reset(db)}
+
+
+@app.put("/api/admin/self-reset")
+def admin_set_self_reset(payload: SelfResetSettingIn, request: Request,
+                         user: User = Depends(current_session_admin),
+                         db: Session = Depends(get_db)):
+    """Switch the two-factor self-reset on or off. A browser session only,
+    like requiring two-factor: it changes how an account can be taken over."""
+    was = self_reset_enabled(db)
+    row = db.get(AdminSetting, SELF_RESET_KEY)
+    if payload.enabled and not row:
+        db.add(AdminSetting(key=SELF_RESET_KEY, value="true"))
+    elif payload.enabled:
+        row.value = "true"
+    elif row:
+        db.delete(row)
+    db.commit()
+    if was != payload.enabled:
+        record_event(db, "self_reset_setting_changed", request, user=user,
+                     detail="on" if payload.enabled else "off")
+    return {"enabled": payload.enabled, "users_able": _users_able_to_self_reset(db)}
 
 
 @app.post("/api/me/sessions/end-others")
@@ -10803,6 +11029,7 @@ def admin_download_backup(filename: str, request: Request,
 AUDIT_EVENT_TYPES = (
     "login", "login_failed", "login_blocked",
     "password_changed", "password_reset", "sessions_ended",
+    "password_reset_link_made", "self_reset_setting_changed",
     "user_registered", "registration_refused",
     "user_created", "user_disabled", "user_enabled", "user_deleted", "password_removed",
     "permission_changed", "app_title_changed", "backup_settings_changed",

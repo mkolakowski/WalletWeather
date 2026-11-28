@@ -113,6 +113,11 @@ needs to live as two posting children of one parent transaction. Without
 this, categorization accuracy ceilings out. **Effort: medium.** Touches
 the posting model and the transactions UI.
 
+> **Planned 2026-11-28** in [`Plans/split-transactions.md`](Plans/split-transactions.md)
+> (#402): split lines under one transaction rather than child transactions,
+> everywhere at once in phase 1 (#400), then splitting from CSV import and
+> the bank's lines (#401).
+
 ### ~~10. Tags~~ ✅ **Shipped in v1.8.0.**
 ~~Lighter-weight than splits — one category but many tags ("vacation",
 "reimbursable"). Useful for cross-cutting reports that don't belong in the

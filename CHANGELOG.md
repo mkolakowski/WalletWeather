@@ -69,7 +69,16 @@ same commit (or session) that introduces it.
 
 ## [Unreleased]
 
-App version: **1.102.0** · Web version: **1.123.0** · Schema version: **41** · iOS version: **0.73.18**
+App version: **1.103.0** · Web version: **1.124.0** · Schema version: **42** · iOS version: **0.73.18**
+
+### Added
+
+- The Dashboard has a **Needs attention** list above "Rest of this month". It shows what needs doing across your accounts: an account the forecast takes below zero (and the day it happens), bills past their date that aren't marked paid, bills and income due soon, and categories over their budget this month. Each line has a link to the account's Forecast or to Budgets. Five lines show at first, with "Show more" for the rest. The list is hidden when there's nothing, and a line goes away once it's dealt with. "Past due" looks back 30 days. (#396)
+- Settings → Appearance → **Needs attention looks ahead** sets how far ahead the list warns about bills due and balances going below zero: 3, 7 or 14 days. It starts at 7. (#396)
+
+### Database
+
+- Schema 42 adds `users.attention_days`, the choice above. Until you change it, it's empty and reads as 7 days. (#396)
 
 ## [1.102.0] — 2026-11-28
 

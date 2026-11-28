@@ -776,6 +776,22 @@
   .dashboard-grid { display:grid; gap:18px;
                     grid-template-columns:repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
   #dashUpcoming { box-shadow:none; }
+  /* Needs attention (#396): one line per thing, a coloured kind first. */
+  #dashAttention { box-shadow:none; }
+  .att-head { display:flex; align-items:baseline; gap:8px; }
+  .att-head h3 { margin:0; font-size:14px; }
+  .att-head .att-n { color:var(--muted); font-size:13px; }
+  .att-list { list-style:none; margin:8px 0 0; padding:0; }
+  .att-list li { display:flex; gap:10px; align-items:baseline; padding:7px 0; border-top:1px solid var(--border);
+                 font-size:13px; line-height:1.4; }
+  .att-kind { flex:0 0 auto; min-width:88px; text-align:center; font-size:11px; font-weight:600; padding:2px 8px;
+              border-radius:999px; background:var(--bad-bg); color:var(--bad); }
+  .att-kind.soon { background:var(--chip-bg); color:var(--text); }
+  .att-kind.budget { background:color-mix(in srgb, var(--warn) 16%, transparent); color:var(--warn); }
+  .att-text { flex:1; min-width:0; }
+  .att-text small { color:var(--muted); }
+  .att-list a { color:var(--accent); white-space:nowrap; font-size:12px; }
+  .att-more { margin-top:6px; }
   .dash-card { background:var(--panel); border:1px solid var(--border); border-radius:var(--r-card);
                padding:20px 22px; box-shadow:var(--shadow); transition:border-color 0.15s; }
   .dash-card:hover { border-color:var(--accent); }
@@ -1665,6 +1681,7 @@
 
         <!-- Forward-looking "rest of this month" summary, aggregated across
              every visible account. Populated by renderDashboard(). -->
+        <div id="dashAttention" class="panel hidden" style="margin:0 0 12px;padding:12px 16px" aria-live="polite"></div>
         <div id="dashUpcoming" class="panel" style="margin:0 0 18px;padding:12px 16px"></div>
 
         <!-- Charts panel shown when chart_position === 'above' -->
@@ -2739,6 +2756,21 @@
           Roomy rows are 36px with a taller toolbar; Compact fits more rows in the window.
         </p>
         </div><!-- /#rowHeightSection -->
+
+        <div id="attentionDaysSection">
+        <h3 style="margin:16px 0 6px;font-size:14px">Needs attention looks ahead</h3>
+        <div id="attentionDaysPicker" class="row" style="gap:8px" onchange="onAttentionDaysChange(event)">
+          <label style="flex:0 0 auto;display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="radio" name="attentionDays" value="3"><span>3 days</span></label>
+          <label style="flex:0 0 auto;display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="radio" name="attentionDays" value="7"><span>7 days</span></label>
+          <label style="flex:0 0 auto;display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="radio" name="attentionDays" value="14"><span>14 days</span></label>
+        </div>
+        <p style="color:var(--muted);margin:6px 0 0;font-size:13px">
+          How far ahead the Dashboard's Needs attention list warns about bills due and balances going below zero.
+        </p>
+        </div><!-- /#attentionDaysSection -->
       </div>
 
       <div class="panel" data-settings-section="accounts">
@@ -3237,7 +3269,7 @@ const fmtShort = v => {
 //   3. If the change also touches backend behavior, also bump APP_VERSION
 //      in apps/server/app/main.py per the instructions there.
 // ----------------------------------------------------------------------------
-const WEB_VERSION = "1.123.0";
+const WEB_VERSION = "1.124.0";
 
 // --- WEB CHANGELOG ----------------------------------------------------------
 // Format for every new line (keep newest at TOP):
@@ -3247,6 +3279,7 @@ const WEB_VERSION = "1.123.0";
 //
 // When you bump WEB_VERSION, add the matching line here. Do not rewrite
 // history — only append new entries.
+// 1.124.0 (2026-11-28, claude+mkolakowski): (#396) Needs attention: a strip above "Rest of this month" on the Dashboard (#dashAttention, loadDashAttention/renderDashAttention from GET /api/attention), hidden when empty: Below zero, Past due, Due soon / Coming in and Over budget lines, each with Open (that account's Forecast) or Budgets; five shown, then "Show N more". Settings → Appearance → "Needs attention looks ahead" (3, 7 or 14 days; me.attention_days through PATCH /api/me/preferences; unset = 7).
 // 1.123.0 (2026-11-28, claude+mkolakowski): (#395) Password reset. Admin → Users has "Reset link" (adminResetLink: choiceDialog for 1 hour, 24 hours or 7 days, then the link built from location and the token, with Copy link); the link opens #reset-link/<token>, checked by init() before /api/me (startResetLink, doResetLink in #formReset). "Forgot password?" under Sign in (#formForgot): the two-factor self-reset form when /api/auth/config self_reset_enabled, else "ask whoever runs this instance". Admin → Security → "Forgotten passwords" switch (/api/admin/self-reset). The app dialog gains a <select> (choiceDialog). .auth-ok, .auth-text, .auth-link.
 // 1.122.0 (2026-11-27, claude+mkolakowski): (#394) Reconnect a mailbox without forgetting what was taught. Settings → Email alerts gets a "Reconnect" section above Disconnect (#mailReconnect), always there and outlined in red with a Reconnect button in the notice when the sign-in has lapsed: Microsoft signs in again with a code or the Connect button, Gmail with Connect Gmail again (mailDeviceStart/mailWebStart/mailGmailStart take reconnect, sending reconnect: true), and an IMAP mailbox takes a new app password (mailImapNewPassword → POST /api/mail/imap/password). Its own two-factor code field (mailReconnectCode).
 // 1.121.0 (2026-11-27, claude+mkolakowski): (#208) Email alerts from Gmail and other mailboxes. Settings → Email alerts offers a card per way you're allowed (/api/mail providers_allowed): Microsoft 365 (as before), Connect Gmail (mailGmailStart → POST /api/mail/gmail/web, shown only when gmail_available) and "Gmail or another mailbox" (an address, an app password and, when the server lists more than one, the mail server from imap_hosts; mailImapConnect → POST /api/mail/imap). The two-factor code field is shared. Once connected, the wording follows the provider (MAIL_HOW: "signed in with Google", "with an app password", the Gmail label tip, who no longer accepts the sign-in). Admin → Users gets a tick each for Gmail sign-in and Gmail or other (IMAP), offered when /api/admin/mail-alerts says gmail_configured or lists imap_hosts; the admin status line says what's set up.
@@ -4978,7 +5011,15 @@ function _markPref(name, value) {
   const el = document.querySelector(`input[name="${name}"][value="${value}"]`);
   if (el) el.checked = true;
 }
-function markDisplayPrefs() { _markPref('dateFormat', currentDateFormat()); _markPref('rowHeight', currentRowHeight()); }
+function markDisplayPrefs() { _markPref('dateFormat', currentDateFormat()); _markPref('rowHeight', currentRowHeight()); _markPref('attentionDays', String(currentAttentionDays())); }
+async function onAttentionDaysChange(event) {
+  const v = Number(event.target.value);
+  if (!ATTENTION_DAYS.includes(v)) return;
+  if (me) me.attention_days = v;
+  markDisplayPrefs();
+  await _savePreference({ attention_days: v });
+  dashAttention = null;   // the Dashboard asks again next time it's shown
+}
 async function onDateFormatChange(event) {
   const v = event.target.value;
   if (!DATE_FORMATS.includes(v)) return;
@@ -5154,9 +5195,10 @@ async function loadDashboard() {
     return;
   }
   renderDashboard();
-  // Load pinned reports in the background — they don't block the main
-  // grid render.
+  // Load pinned reports and "Needs attention" in the background — they
+  // don't block the main grid render.
   loadPinnedReports();
+  loadDashAttention();
 }
 
 function renderDashboardUpcoming() {
@@ -5189,6 +5231,64 @@ function renderDashboardUpcoming() {
       <div style="flex:1"></div>
       <button class="ghost" onclick="viewUpcomingDetails()">View details ›</button>
     </div>`;
+}
+
+// ---------- Dashboard: Needs attention (#396) ----------
+// Bills and income due within the person's attention_days, lines past their
+// date not marked paid, accounts going below zero and budgets overspent this
+// month (GET /api/attention). Hidden when there's nothing; a line goes when
+// it's fixed, so there's nothing to dismiss.
+const ATTENTION_DAYS = [3, 7, 14];
+const ATTENTION_SHOWN = 5;
+let dashAttention = null, dashAttentionAll = false;
+function currentAttentionDays() { const d = me && me.attention_days; return ATTENTION_DAYS.includes(d) ? d : 7; }
+async function loadDashAttention() {
+  try { dashAttention = await api('/api/attention?today=' + _isoDate(new Date())); }
+  catch { dashAttention = null; }
+  renderDashAttention();
+}
+function _attOpenAccount(id) { showPage('accounts'); selectAccount(id); }
+function _attLines(a) {
+  const out = [];
+  const acct = (x) => `<small>${escapeHtml(x.account_name)}</small>`;
+  const open = (x) => `<a href="#forecast" onclick="_attOpenAccount(${x.account_id});return false">Open</a>`;
+  for (const b of a.below_zero) {
+    out.push(`<li><span class="att-kind">Below zero</span><span class="att-text">${escapeHtml(b.account_name)} `
+      + (b.now ? `is below zero now: <b class="neg">${fmt(b.balance)}</b>`
+               : `goes below zero on ${escapeHtml(fmtDate(b.date))}: <b class="neg">${fmt(b.balance)}</b>`)
+      + `</span>${open(b)}</li>`);
+  }
+  for (const x of a.past_due) {
+    out.push(`<li><span class="att-kind">Past due</span><span class="att-text">${escapeHtml(x.description)}, `
+      + `${fmt(Math.abs(x.amount))} ${x.amount < 0 ? 'due' : 'expected'} ${escapeHtml(fmtDate(x.date))}, not marked `
+      + `${x.amount < 0 ? 'paid' : 'received'} · ${acct(x)}</span>${open(x)}</li>`);
+  }
+  for (const x of a.due_soon) {
+    out.push(`<li><span class="att-kind soon">${x.amount < 0 ? 'Due soon' : 'Coming in'}</span><span class="att-text">`
+      + `${escapeHtml(x.description)}, ${fmt(Math.abs(x.amount))} on ${escapeHtml(fmtDate(x.date))} · ${acct(x)}</span>${open(x)}</li>`);
+  }
+  for (const b of a.over_budget) {
+    out.push(`<li><span class="att-kind budget">Over budget</span><span class="att-text">${escapeHtml(b.category_name)} `
+      + `is ${fmt(b.over_by)} over its ${fmt(b.budget)} budget this month</span>`
+      + `<a href="#settings/budgets" onclick="showPage('settings',{section:'budgets'});return false">Budgets</a></li>`);
+  }
+  return out;
+}
+function renderDashAttention() {
+  const wrap = document.getElementById('dashAttention');
+  if (!wrap) return;
+  const a = dashAttention;
+  if (!a || !a.count) { wrap.classList.add('hidden'); wrap.innerHTML = ''; return; }
+  const lines = _attLines(a);
+  const shown = dashAttentionAll ? lines : lines.slice(0, ATTENTION_SHOWN);
+  // The server sends up to 50 of each kind; the count is never cut.
+  const more = lines.length - shown.length, unsent = a.count - lines.length;
+  wrap.innerHTML = `<div class="att-head"><h3>Needs attention</h3><span class="att-n">${a.count}</span></div>
+    <ul class="att-list">${shown.join('')}</ul>
+    ${dashAttentionAll && unsent > 0 ? `<div style="color:var(--muted);font-size:12px;margin-top:6px">And ${unsent} more on the Forecast page.</div>` : ''}
+    ${more > 0 ? `<button type="button" class="ghost att-more" onclick="dashAttentionAll=true;renderDashAttention()">Show ${more + unsent} more</button>`
+      : (dashAttentionAll && lines.length > ATTENTION_SHOWN ? `<button type="button" class="ghost att-more" onclick="dashAttentionAll=false;renderDashAttention()">Show fewer</button>` : '')}`;
+  wrap.classList.remove('hidden');
 }
 
 function viewUpcomingDetails() {

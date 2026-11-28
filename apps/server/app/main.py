@@ -29,7 +29,7 @@ from urllib.parse import urlencode, urlsplit
 #      bump the WEB_VERSION constant in that file per the instructions
 #      at the top of it.
 # -----------------------------------------------------------------------------
-APP_VERSION = "1.102.0"
+APP_VERSION = "1.103.0"
 
 # --- APP CHANGELOG ------------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -41,6 +41,14 @@ APP_VERSION = "1.102.0"
 # history — only append new entries. If multiple changes ship in one
 # version, use a short multi-line entry under a single version header.
 #
+# 1.103.0 (2026-11-28, claude+mkolakowski): "Needs attention" (#396). GET
+#     /api/attention?today= lists, across the caller's visible accounts,
+#     due_soon (uncleared lines from today through attention_days ahead),
+#     past_due (uncleared lines in the 30 days before today), below_zero
+#     (an account's current balance below zero, or the first day in the
+#     window its balance goes below), and over_budget (this month's budgets
+#     overspent), with counts. users.attention_days (3, 7 or 14; null = 7)
+#     in GET /api/me and PATCH /api/me/preferences. Schema 42.
 # 1.102.0 (2026-11-28, claude+mkolakowski): password reset by a one-time
 #     link, or by two-factor (#395). POST /api/admin/users/{uid}/reset-link
 #     {hours: 1|24|168} (browser session admin) returns a token; POST
@@ -2229,6 +2237,9 @@ def me(request: Request, user: User = Depends(current_user),
             "recurring_position": user.recurring_position,
             "date_format": user.date_format,
             "row_height": user.row_height,
+            # How far ahead "Needs attention" looks: 3, 7 or 14 days, null
+            # while unset (read as 7) (#396).
+            "attention_days": user.attention_days,
             # The profile picture (#377): when it last changed, null when
             # there's none; GET /api/me/picture has the image.
             "picture_updated_at": _iso(user.picture_updated_at),
@@ -3238,6 +3249,7 @@ ALLOWED_CHART_POSITIONS = {"above", "below", "inside"}
 ALLOWED_RECURRING_POSITIONS = {"above", "below"}
 ALLOWED_DATE_FORMATS = {"short", "iso"}
 ALLOWED_ROW_HEIGHTS = {"roomy", "compact"}
+ALLOWED_ATTENTION_DAYS = (3, 7, 14)
 
 
 class PreferencesIn(BaseModel):
@@ -3248,6 +3260,7 @@ class PreferencesIn(BaseModel):
     recurring_position: str | None = None
     date_format: str | None = None
     row_height: str | None = None
+    attention_days: int | None = None
 
 
 @app.patch("/api/me/preferences")
@@ -3275,6 +3288,10 @@ def update_preferences(payload: PreferencesIn,
         if payload.row_height not in ALLOWED_ROW_HEIGHTS:
             raise HTTPException(400, f"row_height must be one of {sorted(ALLOWED_ROW_HEIGHTS)}")
         user.row_height = payload.row_height
+    if payload.attention_days is not None:
+        if payload.attention_days not in ALLOWED_ATTENTION_DAYS:
+            raise HTTPException(400, f"attention_days must be one of {list(ALLOWED_ATTENTION_DAYS)}")
+        user.attention_days = payload.attention_days
     db.commit()
     return {
         "ok": True,
@@ -3283,6 +3300,7 @@ def update_preferences(payload: PreferencesIn,
         "recurring_position": user.recurring_position,
         "date_format": user.date_format,
         "row_height": user.row_height,
+        "attention_days": user.attention_days,
     }
 
 
@@ -8638,6 +8656,89 @@ def dashboard(today: date | None = None,
 
 
 ALLOWED_DASHBOARD_WINDOWS = {"month", "30d", "90d"}
+
+
+# ---------- Needs attention (#396) ----------
+# Decided 2026-11-28 (#396): a strip at the top of the Dashboard, hidden when
+# empty, listing bills and income due soon, accounts the forecast takes below
+# zero, categories over budget this month, and lines past their date that
+# aren't marked paid. "Soon" is each person's attention_days (3, 7 or 14, 7
+# to start). Nothing can be dismissed: a line goes when it's fixed. Read from
+# the same forecast the Forecast page shows, so the two never disagree.
+ATTENTION_DEFAULT_DAYS = 7
+ATTENTION_PAST_DAYS = 30       # how far back "past due" looks
+ATTENTION_MAX_LINES = 50       # per kind; the counts are never cut
+
+
+def attention_days(user: User) -> int:
+    return user.attention_days if user.attention_days in ALLOWED_ATTENTION_DAYS \
+        else ATTENTION_DEFAULT_DAYS
+
+
+def _attention_line(acc: Account, row: dict) -> dict:
+    return {"account_id": acc.id, "account_name": acc.name, "date": row["forecast_date"],
+            "description": row["description"], "amount": round(row["forecast_amount"] or 0.0, 2),
+            "recurring_id": row["recurring_id"], "transaction_id": row["transaction_id"],
+            "transfer_id": row["transfer_id"]}
+
+
+@app.get("/api/attention")
+def attention(today: date | None = None, user: User = Depends(current_user),
+              db: Session = Depends(get_db)):
+    """What needs attention across the caller's accounts (#396).
+
+    - due_soon: lines not marked paid dated today through `days` ahead
+      (bills and income, projected or planned), soonest first;
+    - past_due: lines not marked paid in the ATTENTION_PAST_DAYS before
+      today, oldest first;
+    - below_zero: per account, today's balance when it's already below
+      zero (now: true), else the first day within `days` that the Forecast
+      table's actual balance goes below zero;
+    - over_budget: this month's budgets that are overspent (as Settings →
+      Budgets works them out).
+    `today` is the viewer's date (see _viewer_today).
+    """
+    today = _viewer_today(today)
+    days = attention_days(user)
+    horizon = today + timedelta(days=days)
+    due, past, below = [], [], []
+    for acc in _user_visible_accounts(db, user):
+        ahead = build_forecast(db, acc, today.replace(day=1), horizon, with_tags=False)
+        first_below = None
+        for r in ahead["rows"]:
+            d = r["forecast_date"] or r["actual_date"]
+            if not d or d < today.isoformat():
+                continue
+            if not r["is_actual_real"] and r["forecast_date"]:
+                due.append(_attention_line(acc, r))
+            if first_below is None and r["actual_balance"] < 0:
+                first_below = (d, r["actual_balance"])
+        now = _current_balance(db, acc, today)
+        if now < 0:
+            below.append({"account_id": acc.id, "account_name": acc.name,
+                          "date": today.isoformat(), "balance": round(now, 2), "now": True})
+        elif first_below:
+            below.append({"account_id": acc.id, "account_name": acc.name,
+                          "date": first_below[0], "balance": round(first_below[1], 2), "now": False})
+        back = build_forecast(db, acc, today - timedelta(days=ATTENTION_PAST_DAYS),
+                              today - timedelta(days=1), with_tags=False)
+        past.extend(_attention_line(acc, r) for r in back["rows"]
+                    if not r["is_actual_real"] and r["forecast_date"])
+    over = [{"category_id": b["category_id"], "category_name": b["category_name"],
+             "category_color": b["category_color"], "budget": b["budget"], "spend": b["spend"],
+             "over_by": round(b["spend"] - b["budget"], 2)}
+            for b in budgets_progress(window="month", today=today, user=user, db=db)["rows"]
+            if b["has_budget"] and b["over"]]
+    due.sort(key=lambda x: (x["date"], x["account_id"]))
+    past.sort(key=lambda x: (x["date"], x["account_id"]))
+    below.sort(key=lambda x: (x["date"], x["account_id"]))
+    over.sort(key=lambda x: -x["over_by"])
+    counts = {"due_soon": len(due), "past_due": len(past), "below_zero": len(below),
+              "over_budget": len(over)}
+    return {"today": today.isoformat(), "days": days, "count": sum(counts.values()),
+            "counts": counts, "due_soon": due[:ATTENTION_MAX_LINES],
+            "past_due": past[:ATTENTION_MAX_LINES], "below_zero": below,
+            "over_budget": over}
 
 
 def _category_rows(db: Session, user: User) -> list[dict]:

@@ -21,7 +21,7 @@ from cryptography.fernet import Fernet
 # already-up-to-date database (use `ADD COLUMN IF NOT EXISTS`,
 # `ON CONFLICT DO NOTHING`, etc).
 # -----------------------------------------------------------------------------
-SCHEMA_VERSION = "41"
+SCHEMA_VERSION = "42"
 
 # --- SCHEMA CHANGELOG ---------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -32,6 +32,9 @@ SCHEMA_VERSION = "41"
 # When you bump SCHEMA_VERSION, add the matching line here. Do not rewrite
 # history — only append new entries.
 #
+# v42 (2026-11-28, claude+mkolakowski): how far ahead the Dashboard's
+#     "Needs attention" strip looks (#396). users.attention_days (3, 7 or
+#     14); NULL means unset, which reads as 7.
 # v41 (2026-11-28, claude+mkolakowski): password reset links (#395). New
 #     table password_reset_links: one-time links an admin makes for someone
 #     (only the SHA-256 of each is kept), who made it, when it expires and
@@ -292,6 +295,10 @@ class User(Base):
     # Height of table rows in the web client: 'roomy' (36px) or 'compact'
     # (34px). NULL means unset → 'roomy' (#286).
     row_height = Column(String(10), nullable=True)
+    # How many days ahead the Dashboard's "Needs attention" strip looks for
+    # bills due and balances going below zero: 3, 7 or 14. NULL means unset
+    # → 7 (#396).
+    attention_days = Column(Integer, nullable=True)
     # When the user acknowledged the "Important notice" (the disclaimer shown
     # once after sign-in). NULL means not yet. Demo users are never asked.
     notice_ack_at = Column(DateTime, nullable=True)
@@ -1205,6 +1212,8 @@ def init_db():
     from sqlalchemy import text
     Base.metadata.create_all(engine)
     migrations = [
+        # v41 → v42: how far ahead "Needs attention" looks (#396)
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS attention_days INTEGER",
         # v40 → v41: password_reset_links (#395)
         # (Created by Base.metadata.create_all above — boundary marker only.)
         # v39 → v40: a profile picture per person (#377)

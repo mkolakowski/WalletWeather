@@ -75,12 +75,16 @@ roll-up of the per-account daily balance series you just added.~~
 
 ## Tier 2 — Quality-of-life (high impact, modest effort)
 
-### 6. Bill / low-balance / over-budget notifications
-Even a quiet in-app "🔔 3 things need attention" panel goes a long way:
+### ~~6. Bill / low-balance / over-budget notifications~~ ✅ **Shipped (in-app) in v1.103.0.**
+~~Even a quiet in-app "🔔 3 things need attention" panel goes a long way:
 bills due in N days, accounts forecasted to go negative, categories over
 budget. Email is a nice-to-have layered on top. **Effort: small** for
 in-app, **medium** if SMTP support is added. Pairs naturally with budgets
-(item 2) and transfers (item 1).
+(item 2) and transfers (item 1).~~
+
+> **Shipped (1.103.0, #396):** a "Needs attention" list on the Dashboard:
+> below zero, past due, due soon (3, 7 or 14 days ahead, a setting) and over
+> budget. Email and the iPhone app aren't done.
 
 ### ~~7. Subscription audit~~ ✅ **Shipped in v1.8.0.**
 ~~You already track recurring transactions — surface them as their own page
@@ -418,7 +422,7 @@ Highest-value remaining items, in priority order:
   and saves the user from re-categorizing every imported row.
 - **Encrypted backups (#12)** — still the one security gap the README
   explicitly calls out.
-- **Notifications panel (#6)** — now cheap to build on top of budgets and
+- ~~**Notifications panel (#6)**~~ (shipped in-app in v1.103.0) — now cheap to build on top of budgets and
   transfers, which have both landed.
 - **Split transactions (#9)** — the biggest remaining correctness gap in
   categorization now that tags are in.

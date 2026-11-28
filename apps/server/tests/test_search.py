@@ -5,7 +5,7 @@ the iOS app (ios-app phase 10, #112). Each test checks the fields the
 clients read, so a change here goes with a change in apps/web/index.html and
 apps/ios/WalletWeatherKit.
 """
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -13,6 +13,10 @@ from test_app_forecast import bearer, register
 from test_app_shapes import NUM, has
 
 TODAY = date.today()
+# The bill starts tomorrow (its day of the month and its first date), so it
+# never counts in today's balance, on any day (#398: a fixed day 28 counted
+# from the 28th on, and on a month's last day any day of the month would).
+TOMORROW = TODAY + timedelta(days=1)
 GROUPS = ("transactions", "recurring", "accounts", "categories", "tags", "reports")
 OPT_STR = (str, type(None))
 OPT_INT = (int, type(None))
@@ -26,9 +30,10 @@ def search(c, q, **params):
 
 @pytest.fixture
 def owner(app_started):
-    """Harbor Checking with a paid "Harbor Market" run (note "weekly shop")
-    in the Harbor food category, tagged Harbor trip; a monthly "Harbor rent"
-    bill; and a saved report called "Harbor spending"."""
+    """Harbor Checking with a paid "Harbor Market" run (note
+    "weekly shop") in the Harbor food category, tagged Harbor trip; a monthly
+    "Harbor rent" bill due tomorrow; and a saved report called "Harbor
+    spending"."""
     c, uid = register(app_started)
     r = c.post("/api/accounts", json={"name": "Harbor Checking", "starting_balance": 1000,
                                       "starting_date": TODAY.replace(day=1).isoformat()})
@@ -47,7 +52,7 @@ def owner(app_started):
     assert r.status_code == 200, r.text
     r = c.post(f"/api/accounts/{acc}/recurring", json={
         "description": "Harbor rent", "amount": -900, "frequency": "monthly_day",
-        "day_of_month": 28, "category_id": cat})
+        "day_of_month": TOMORROW.day, "anchor_date": TOMORROW.isoformat(), "category_id": cat})
     assert r.status_code == 200, r.text
     bill = r.json()["id"]
     r = c.post("/api/saved-reports", json={
@@ -86,7 +91,7 @@ def test_finds_each_kind_with_the_fields_clients_read(owner):
                   if i["id"] == owner["bill"])
     assert set(listed) <= set(b) and all(b[k] == listed[k] for k in listed)
     assert (b["id"], b["amount"], b["expired"], b["account_level"]) == (owner["bill"], -900, False, "owner")
-    assert b["next_date"] is not None and b["next_date"].endswith("-28")
+    assert b["next_date"] == TOMORROW.isoformat()
 
     [a] = body["accounts"]["results"]
     has(a, {"id": int, "name": str, "current_balance": NUM, "level": str})

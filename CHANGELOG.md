@@ -71,6 +71,12 @@ same commit (or session) that introduces it.
 
 App version: **1.102.0** · Web version: **1.123.0** · Schema version: **41** · iOS version: **0.73.18**
 
+## [1.102.0] — 2026-11-28
+
+App version: **1.102.0** · Web version: **1.123.0** · Schema version: **41** · iOS version: **0.73.18**
+
+An admin can make a one-time link that lets someone choose a new password, and an admin can let people with two-factor sign-in reset their own password. The database gains one table (schema 41), added by itself when the server starts.
+
 ### Added
 
 - Admin → Users has a **Reset link** button: pick how long it works (1 hour, 24 hours or 7 days), copy the link and send it to the person yourself, by message or in person. Opening it lets them choose a new password of their own, so you never have to make one up and pass it on. A link works once. It stops working when it expires, when you make a newer one for the same person, or when their password changes another way. Using it signs them out everywhere and stops their API tokens and iPhone app sign-ins, as an admin's typed reset already did. Their two-factor sign-in stays on, so they still need their code to sign in. Typing a new password for someone (Reset password) is still there. (#395)
@@ -3155,7 +3161,8 @@ App version: **1.4.0** · Web version: **1.4.0** · Schema version: **6**
 
 Pre-versioning. See `git log` for history.
 
-[Unreleased]: https://github.com/mkolakowski/walletweather/compare/v1.101.0...HEAD
+[Unreleased]: https://github.com/mkolakowski/walletweather/compare/v1.102.0...HEAD
+[1.102.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.102.0
 [1.101.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.101.0
 [1.100.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.100.0
 [1.99.7]: https://github.com/mkolakowski/walletweather/releases/tag/v1.99.7

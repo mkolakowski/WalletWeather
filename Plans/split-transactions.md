@@ -6,10 +6,10 @@ Tracking issue: #402
 
 | Phase | Apps | Issue | State |
 | --- | --- | --- | --- |
-| 1. Split lines everywhere | Server, Web, Core, iOS | #400 | Built 2026-11-29 in 1.105.0 (web 1.126.0, schema 44, iOS 0.74.0); waits on its release |
-| 2. Splitting from CSV import and the bank's lines | Server, Web, iOS | #401 | Open; waits on phase 1 |
+| 1. Split lines everywhere | Server, Web, Core, iOS | #400 | Released 2026-11-29 in v1.105.0 (web 1.126.0, schema 44, iOS 0.74.0 not on TestFlight yet) |
+| 2. Splitting from CSV import and the bank's lines | Server, Web, iOS | #401 | Open; ready to build |
 
-**Phase 1, built 2026-11-29** (1.105.0, web 1.126.0, schema 44, core 0.6.0, iOS 0.74.0; not released yet). Verified by the full server suite (1448 passed, then `test_splits.py`'s 63 tests and the new `splits` answer-key household of 25 cases), `swift test` (580 passed, 25 of them `SplitTests`, and the core's `splits` cases), a build of the iPhone app, and a headless-browser run of the web dialog (split, Rest, save, Split (2) on the row, remove the split). The simulator walk (`/ios-ui-review`, now with `line-editor-split`) hasn't been run yet.
+**Phase 1, built 2026-11-29** (1.105.0, web 1.126.0, schema 44, core 0.6.0, iOS 0.74.0; released as v1.105.0 the same night). Verified by the full server suite (1448 passed, then `test_splits.py`'s 63 tests and the new `splits` answer-key household of 25 cases), `swift test` (580 passed, 25 of them `SplitTests`, and the core's `splits` cases), a build of the iPhone app, and a headless-browser run of the web dialog (split, Rest, save, Split (2) on the row, remove the split). The simulator walk (`/ios-ui-review`, now with `line-editor-split`) hasn't been run yet.
 
 Planned 2026-11-28, from roadmap item 9, picked in a whats-next round. Your calls that day: a split is **split lines** under one transaction (not child transactions); the first phase is **everything at once** (server, web, the shared core, the iPhone, households on the iPhone alone, splits on bills, and tags per split line); **splitting straight from CSV import and the bank's lines waits** for phase 2; each phase is checked with **API tests**, plus `swift test` wherever the iPhone changes, as this project's rules already require.
 

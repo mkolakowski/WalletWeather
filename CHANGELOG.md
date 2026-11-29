@@ -69,7 +69,15 @@ same commit (or session) that introduces it.
 
 ## [Unreleased]
 
-App version: **1.106.0** · Web version: **1.127.0** · Schema version: **44** · iOS version: **0.75.0**
+App version: **1.106.0** · Web version: **1.127.0** · Schema version: **44** · iOS version: **0.75.1**
+
+### Fixed
+
+- iPhone: while a split's lines don't yet add up or one is still empty, the line editor now says what's missing (for example "Give every split line an amount, or remove it.") instead of "Every cent is placed." with Save greyed out. The Split… sheet for a CSV row or an Unmatched bank line says the same, in grey until you've typed something rather than in red as it opens (#404).
+- iPhone: a split line's category is no longer cut short ("Unc…rized", or "U…d" at the largest text sizes); the amount box takes only the room an amount needs, and at the largest sizes it moves under the category (#405).
+- iPhone: on the Unmatched list, Match…, Split… and Leave stack one above another when they don't fit across, instead of breaking their words ("Leav e") at the largest text sizes (#406).
+- iPhone: amounts with cents open in the editors with two decimals ("67.40", not "67.4"), in a split, a line's actual amount and a transfer; whole amounts stay as they were ("1650") (#409).
+- iPhone: a split line's Rest button and its Tags row are now easy to tap, with the same 44-point area as the app's other controls (#410).
 
 ## [1.106.0] — 2026-11-29
 

@@ -404,6 +404,27 @@ struct UnmatchedListView: View {
         .padding(.leading, edges.leading).padding(.trailing, edges.trailing).padding(.bottom, 24)
     }
 
+    @ViewBuilder
+    private func actions(_ line: BankUnmatched.Line, account: Int) -> some View {
+        Button("Match…") { matching = Matching(account: account, line: line) }
+            .buttonStyle(.glass)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minHeight: 44)
+        Button("Split…") { splitting = Matching(account: account, line: line) }
+            .buttonStyle(.glass)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minHeight: 44)
+            .disabled(!canWrite)
+        Button("Leave") { Task { await leave(line, account: account) } }
+            .buttonStyle(.glass)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(minHeight: 44)
+            .disabled(!canWrite)
+    }
+
     private func row(_ line: BankUnmatched.Line, account: Int, selected: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -416,18 +437,11 @@ struct UnmatchedListView: View {
             if let notes = line.notes, !notes.isEmpty, notes != line.description {
                 Text(notes).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
-            HStack(spacing: 10) {
-                Button("Match…") { matching = Matching(account: account, line: line) }
-                    .buttonStyle(.glass)
-                    .frame(minHeight: 44)
-                Button("Split…") { splitting = Matching(account: account, line: line) }
-                    .buttonStyle(.glass)
-                    .frame(minHeight: 44)
-                    .disabled(!canWrite)
-                Button("Leave") { Task { await leave(line, account: account) } }
-                    .buttonStyle(.glass)
-                    .frame(minHeight: 44)
-                    .disabled(!canWrite)
+            // Side by side while they fit, stacked when they don't, and never
+            // a word broken in two (#406).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { actions(line, account: account) }
+                VStack(alignment: .leading, spacing: 8) { actions(line, account: account) }
             }
         }
         .padding(.vertical, 8)

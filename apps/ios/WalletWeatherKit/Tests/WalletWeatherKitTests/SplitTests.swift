@@ -445,8 +445,13 @@ struct SplitTests {
         #expect(draft.splits[0].categoryId == 3 && draft.splits[0].amount == 100)
         #expect(draft.splits[1].categoryId == nil && draft.splits[1].amountText.isEmpty)
         #expect(draft.splitsChanged)
-        // Nothing left to place yet, but the empty line has no amount.
+        // Nothing left to place yet, but the empty line has no amount: a
+        // hint until something's typed, an error after (#404).
         #expect(draft.splitProblem == "Give every split line an amount, or remove it.")
+        #expect(!draft.splitTouched)
+        draft.splits[1].amountText = "0"
+        #expect(draft.splitTouched)
+        draft.splits[1].amountText = ""
         draft.addSplitLine()
         #expect(draft.splits.count == 3 && draft.splits[2].id == 2)
         #expect(draft.splits[2].amountText.isEmpty)   // nothing was left

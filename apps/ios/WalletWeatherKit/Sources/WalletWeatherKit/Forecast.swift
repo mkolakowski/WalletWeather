@@ -320,6 +320,10 @@ public struct LineDraft: Sendable, Equatable {
     public var splits: [SplitDraft]
     /// The split lines it opened with, to tell whether they were changed.
     public let openedSplits: [SplitDraft]
+    /// The two lines Split across categories started with, to tell whether
+    /// anything was typed since (#404); empty when the split wasn't started
+    /// here.
+    public private(set) var startedSplits: [SplitDraft] = []
 
     /// The most split lines the server takes.
     public static let splitLinesMax = 50
@@ -365,6 +369,11 @@ public struct LineDraft: Sendable, Equatable {
         return splits.reduce(Money(target).amount) { $0 - Money($1.amount ?? 0).amount }
     }
 
+    /// Whether the split lines were changed since they were opened or the
+    /// split was started (#404): until then a problem is shown as a hint,
+    /// not an error.
+    public var splitTouched: Bool { splits != (startedSplits.isEmpty ? openedSplits : startedSplits) }
+
     /// Why the split lines can't be saved yet, or nil. Lines that weren't
     /// changed aren't checked: the server scales them to a new amount.
     public var splitProblem: String? {
@@ -384,6 +393,7 @@ public struct LineDraft: Sendable, Equatable {
         let whole = splitTarget.map(amountString) ?? ""
         splits = [SplitDraft(id: 0, categoryId: categoryId, amountText: whole),
                   SplitDraft(id: 1, categoryId: nil, amountText: "")]
+        startedSplits = splits
     }
 
     /// Another line, with what's left to place.
@@ -404,6 +414,7 @@ public struct LineDraft: Sendable, Equatable {
     public mutating func removeSplit() {
         categoryId = splits.first?.categoryId ?? categoryId
         splits = []
+        startedSplits = []
     }
 
     public init(_ line: ForecastLine, today: LocalDay) {
@@ -654,5 +665,9 @@ public func parseAmount(_ text: String) -> Decimal? {
 
 /// "812.34", "800": an amount as the editor's field first shows it.
 public func amountString(_ value: Decimal) -> String {
-    Money(value).amount.description
+    // Two decimals whenever there are cents ("67.40", not "67.4"); a whole
+    // amount stays as it is ("1650") (#409).
+    let text = Money(value).amount.description
+    if let dot = text.firstIndex(of: "."), text.distance(from: dot, to: text.endIndex) == 2 { return text + "0" }
+    return text
 }

@@ -67,7 +67,8 @@ struct SplitSetSheet: View {
     @ViewBuilder
     private var footer: some View {
         if let message = draft.problem {
-            Text(message).foregroundStyle(draft.left == .zero ? Palette.bad : .secondary)
+            // A hint until something's typed, an error after, as in the line editor (#404).
+            Text(message).foregroundStyle(draft.touched ? Palette.bad : .secondary)
         } else {
             Text("Every cent is placed.")
         }

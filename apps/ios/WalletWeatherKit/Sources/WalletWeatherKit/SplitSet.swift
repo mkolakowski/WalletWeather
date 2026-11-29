@@ -9,6 +9,9 @@ public struct SplitSetDraft: Sendable, Equatable {
     /// What the lines must add up to, signed.
     public let total: Decimal
     public var splits: [SplitDraft]
+    /// The lines it opened with, to tell whether anything was typed since
+    /// (#404): until then a problem is shown as a hint, not an error.
+    public let started: [SplitDraft]
 
     public init(total: Decimal, categoryId: Int?, existing: [SplitLine] = []) {
         self.total = total
@@ -22,7 +25,11 @@ public struct SplitSetDraft: Sendable, Equatable {
                            tagIds: (ln.tags ?? []).map(\.id))
             }
         }
+        started = splits
     }
+
+    /// Whether a line was changed since the sheet opened.
+    public var touched: Bool { splits != started }
 
     /// What's still to place (negative when the lines come to more).
     public var left: Decimal {

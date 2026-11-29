@@ -51,7 +51,7 @@ extension StubServerSuites {
             #expect(request.httpMethod == "GET" && request.url?.path == "/api/transfers")
             let draft = MoveMoneyDraft(changing: found)
             #expect(draft.fromAccountId == 1 && draft.toAccountId == 2)
-            #expect(draft.amountText == "75.5" && draft.date == LocalDay(year: 2026, month: 11, day: 17))
+            #expect(draft.amountText == "75.50" && draft.date == LocalDay(year: 2026, month: 11, day: 17))
             #expect(draft.description == "Pocket money" && draft.notes == "For Sam" && draft.problem == nil)
 
             // One that isn't in the list is the server's 404.

@@ -110,7 +110,9 @@ struct SplitImportTests {
         var draft = SplitSetDraft(total: -120, categoryId: 7)
         #expect(draft.splits.count == 2 && draft.splits[0].amountText == "120" && draft.splits[0].categoryId == 7)
         #expect(draft.problem != nil)                               // the second line has no amount yet
+        #expect(!draft.touched)                                     // so it's shown as a hint (#404)
         draft.splits[0].amountText = "90"
+        #expect(draft.touched)
         draft.splits[1].amountText = "30"
         #expect(draft.left == 0 && draft.problem == nil)
         let sent = draft.bodies
@@ -125,6 +127,16 @@ struct SplitImportTests {
         #expect(draft.problem == "Give every split line an amount, or remove it.")
         draft.splits.removeLast()
         #expect(draft.problem == "A split needs two or more lines.")
+    }
+
+    @Test func amountsWithCentsHaveTwoDecimals() {
+        // "67.40", not "67.4"; a whole amount stays whole (#409).
+        #expect(amountString(Decimal(string: "67.4")!) == "67.40")
+        #expect(amountString(Decimal(string: "67.45")!) == "67.45")
+        #expect(amountString(1650) == "1650")
+        #expect(amountString(Decimal(string: "0.5")!) == "0.50")
+        #expect(SplitSetDraft(total: Decimal(string: "-67.4")!, categoryId: nil).splits[0].amountText == "67.40")
+        #expect(parseAmount(amountString(Decimal(string: "67.4")!)) == Decimal(string: "67.4"))
     }
 
     @Test func aDraftFromLinesSplitElsewhereHoldsThem() {

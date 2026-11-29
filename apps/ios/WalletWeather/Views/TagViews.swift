@@ -34,6 +34,9 @@ struct TagChips: View {
 struct TagsRow: View {
     @Environment(AppModel.self) private var model
     @Binding var selected: [Int]
+    /// A 44-point tap area, where the row sits inside another row (a split
+    /// line, #410) rather than being a list row of its own.
+    var tapArea = false
     @State private var all: [TagInfo] = []
     @State private var picking = false
 
@@ -46,6 +49,7 @@ struct TagsRow: View {
                 if chosen.isEmpty { Text("None").foregroundStyle(.secondary) } else { TagChips(tags: chosen) }
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
+            .frame(minHeight: tapArea ? 44 : nil)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

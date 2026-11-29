@@ -342,11 +342,12 @@ struct LineEditor: View {
     @ViewBuilder
     private var splitFooter: some View {
         if let left = open.draft.splitLeft {
-            if left == 0 {
+            // What keeps Save off, as the Split… sheet says it (#404): a hint
+            // until something's typed, an error after.
+            if let problem = open.draft.splitProblem {
+                Text(problem).foregroundStyle(open.draft.splitTouched ? Palette.bad : .secondary)
+            } else if left == 0 {
                 Text("Every cent is placed.")
-            } else if open.draft.splitsChanged {
-                Text(left > 0 ? "\(Money(left).formatted) left to place." : "\(Money(-left).formatted) too much.")
-                    .foregroundStyle(Palette.bad)
             } else {
                 Text("Saving scales the lines to the new amount, each keeping its share.")
             }
@@ -505,26 +506,48 @@ struct SplitLineRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Picker("Category", selection: $split.categoryId) {
-                    Text("Uncategorized").tag(Int?.none)
-                    ForEach(categories) { Text($0.name).tag(Optional($0.id)) }
+            // The category's name whole, the amount only as wide as an
+            // amount (#405); at the larger sizes the amount goes underneath.
+            FitsAcross {
+                HStack {
+                    category.layoutPriority(1)
+                    Spacer(minLength: 8)
+                    amountAndRest
                 }
-                .labelsHidden()
-                Spacer(minLength: 8)
-                TextField("0.00", text: $split.amountText)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .accessibilityLabel("Amount")
-                Button("Rest", action: takeRest)
-                    .buttonStyle(.borderless)
-                    .accessibilityHint("Gives this line what's left to place")
+            } stacked: {
+                VStack(alignment: .leading, spacing: 4) {
+                    category
+                    HStack { Spacer(minLength: 0); amountAndRest }
+                }
             }
             TextField("Note", text: $split.note)
-            TagsRow(selected: $split.tagIds)
+            TagsRow(selected: $split.tagIds, tapArea: true)
         }
         .padding(.vertical, 4)
+    }
+
+    private var category: some View {
+        Picker("Category", selection: $split.categoryId) {
+            Text("Uncategorized").tag(Int?.none)
+            ForEach(categories) { Text($0.name).tag(Optional($0.id)) }
+        }
+        .labelsHidden()
+    }
+
+    private var amountAndRest: some View {
+        HStack(spacing: 4) {
+            TextField("0.00", text: $split.amountText)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .fixedSize()
+                .frame(minWidth: 64, alignment: .trailing)
+                .accessibilityLabel("Amount")
+            Button("Rest", action: takeRest)
+                .buttonStyle(.borderless)
+                .tapTarget()
+                .accessibilityHint("Gives this line what's left to place")
+        }
     }
 }
 

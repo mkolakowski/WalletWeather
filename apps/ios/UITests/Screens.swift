@@ -92,7 +92,7 @@ extension Screen {
                expected: ["text-overlap": "The drop highlight is a frosted sheet over the whole page, by design, so every label under it sits \"under\" it (#392)."]),
         Screen("line-editor", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_OPEN_LINE": "Rent"], shows: "Planned amount"),
         // The editor's Split section, just started (#400): two lines, the whole amount on the first.
-        Screen("line-editor-split", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_OPEN_LINE": "Rent"], shows: "Every cent is placed.",
+        Screen("line-editor-split", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_OPEN_LINE": "Rent"], shows: "Split (2)",
                steps: [.scrollTo("Split across categories"), .tap("Split across categories")]),
         Screen("line-editor-save-failed", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_OPEN_LINE": "Rent", "WW_DEBUG_FAIL_SAVE": "offline"], shows: "You're offline", scrolls: false),
         Screen("add-transaction", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_ADD_NAME": "Gr"], shows: "Add to Checking"),
@@ -121,7 +121,8 @@ extension Screen {
         Screen("settings-notice", .demo, ["WW_DEBUG_SETTINGS": "notice"], shows: "WalletWeather is a planning tool"),
 
         // Where you are: the account picker's menu (#379), the lock's demo, the keys.
-        Screen("picker-menu", .demo, ["WW_DEBUG_PLACE": "dashboard", "WW_DEBUG_CONNECTIONS": "sample", "WW_DEBUG_PICKER_MENU": "1"], shows: "Manage connections", scrolls: false),
+        Screen("picker-menu", .demo, ["WW_DEBUG_PLACE": "dashboard", "WW_DEBUG_CONNECTIONS": "sample", "WW_DEBUG_PICKER_MENU": "1"], shows: "Manage connections",
+               steps: [.scrollTo("Manage connections")], scrolls: false),
         Screen("locked-demo", .asGiven, ["WW_DEBUG_LOCKED_DEMO": "1", "WW_DEBUG_CONNECTIONS": "sample", "WW_DEBUG_PLACE": "dashboard"], shows: "Dashboard", scrolls: false),
         Screen("shortcut-table", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_SHORTCUTS": "1"], shows: "Keyboard shortcuts"),
         Screen("widgets", .demo, ["WW_DEBUG_PLACE": "dashboard", "WW_DEBUG_WIDGETS": "amounts"], shows: "With amounts", steps: [.wait(3)],
@@ -130,17 +131,19 @@ extension Screen {
         // The first screens.
         Screen("welcome", .asGiven, ["WW_DEBUG_WELCOME": "1"], shows: "How would you like to use it?"),
         Screen("connect", .asGiven, ["WW_DEBUG_ADDRESS": "https://ww.example.com"], shows: "Your server"),
-        Screen("connect-other-ways", .asGiven, ["WW_DEBUG_ADDRESS": "https://ww.example.com", "WW_DEBUG_OTHER_WAYS": "1"], shows: "Email and password"),
+        Screen("connect-other-ways", .asGiven, ["WW_DEBUG_ADDRESS": "https://ww.example.com", "WW_DEBUG_OTHER_WAYS": "1"], shows: "Email and password",
+               steps: [.scrollTo("Email and password")]),
 
         // The household on this iPhone: what the demo can't show.
         Screen("local-dashboard", .sample, ["WW_DEBUG_PLACE": "dashboard"], shows: "Getting started"),
         Screen("local-getting-started-task", .sample, ["WW_DEBUG_PLACE": "dashboard", "WW_DEBUG_START": "tour"], scrolls: false),
         Screen("local-settings", .sample, ["WW_DEBUG_PLACE": "more"], shows: "On this iPhone"),
-        Screen("local-backup", .sample, ["WW_DEBUG_SETTINGS": "backup"], shows: "Back up to iCloud Drive"),
+        Screen("local-backup", .sample, ["WW_DEBUG_SETTINGS": "backup"], shows: "Back up to iCloud Drive",
+               steps: [.scrollTo("Back up to iCloud Drive")]),
         Screen("local-move", .sample, ["WW_DEBUG_SETTINGS": "move"], shows: "Export for a server"),
         Screen("local-bank", .sample, ["WW_DEBUG_SETTINGS": "bank", "WW_DEBUG_BANK": "connected"], shows: "Example Bank"),
         // Split… on an Unmatched line (#401): the split sheet over the list, two lines, the whole amount on the first.
-        Screen("settings-unmatched-split", .demo, ["WW_DEBUG_PLACE": "more", "WW_DEBUG_UNMATCHED": "1"], shows: "Every cent is placed",
+        Screen("settings-unmatched-split", .demo, ["WW_DEBUG_PLACE": "more", "WW_DEBUG_UNMATCHED": "1"], shows: "Add a line",
                steps: [.tap("Split…")], scrolls: false),
         Screen("local-unmatched", .sample, ["WW_DEBUG_PLACE": "more", "WW_DEBUG_BANK": "unmatched"], shows: "Unmatched"),
         Screen("local-change-transfer", .sample, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_CHANGE_TRANSFER": "1"], shows: "Change transfer", scrolls: false),

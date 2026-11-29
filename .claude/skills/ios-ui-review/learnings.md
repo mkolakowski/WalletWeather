@@ -36,6 +36,12 @@ line of why; the reasoning in full goes here.
   is going: iOS went from 0.70.0 to 0.71.1 during the first review. Say
   which version a run was built from, and never rebuild `build/sim-dd` while
   a walk that was started with `--no-build` is using it.
+- **2026-11-29 (#403):** the standard run of 0.75.0 took about 2½ hours of
+  walking (53 minutes for the iPhone's four, 66 for the Duo's five), plus
+  about an hour waiting for mkplus's motion recordings to free the lock, plus
+  a full hour lost to an audit hang. Free disk fell from 8 to 4 GB during the
+  run from other sessions' work; check it again before a re-run, not only at
+  the start.
 
 ## What a script can't reach, and the way round it
 
@@ -75,6 +81,18 @@ line of why; the reasoning in full goes here.
   the element tree, not the picture. The walk now takes every screen and
   keeps the one the size of the app's window. Look at one picture from each
   configuration as soon as it lands. (2026-11-25, #346)
+- **`scrollTo` on the open Duo scrolls the left pane** (2026-11-29, #403):
+  with an editor open on the right (the line editor, `local-backup`'s page,
+  the sign-in's other ways), the step moves the list on the left and never
+  finds its target. The closed Duo and the iPhone are fine. Until the step
+  can pick a pane, a stop that needs to scroll on the open Duo reports
+  `step-failed` there; read its pictures as the page's top.
+- **The CSV preview** can be opened by hand under the lock: copy a file into
+  the app's data container's `Documents` (`simctl get_app_container … data`)
+  and launch with `SIMCTL_CHILD_WW_DEBUG_LOCAL=sample` and
+  `SIMCTL_CHILD_WW_DEBUG_CSV=<file>`. `simctl` can't scroll, so only its top
+  shows; the rows (Split…) need a walk stop, which needs the walk to plant the
+  file. (2026-11-29, #403)
 
 ## What the checks get wrong, and what was done about it
 
@@ -172,6 +190,23 @@ line of why; the reasoning in full goes here.
   (`forecast-drop`) and the widget gallery sit over or beside real content.
   They're marked `expected` in the table or are in `Known.json`.
   (2026-11-25, #346)
+- **FAILED at Accessibility Large is the self-test** (2026-11-29, #403):
+  the planted `unnamed-control` and `small-target` faults grow with the text,
+  so at that size they aren't faults and the self-test says they went
+  unnoticed. Seen on three runs, iPhone and closed Duo. Read the screens'
+  findings; the word FAILED there says nothing about the app.
+- **A new stop's `shows` must be checked by running it** (2026-11-29, #403):
+  the two split stops added in #400 and #401 named "Every cent is placed",
+  which neither screen shows as it opens (that was finding B1), and one of
+  them didn't compile (`steps:` after `scrolls:`), which `swift test` can't
+  catch because it doesn't build the UI tests. Run `ui-walk.sh --only <new
+  stop> --no-audit --config iphone.light.large` in the change that adds one.
+- **Apple's audit hung on the welcome screen, open Duo, dark** (B5 of the
+  0.75.0 review): the same screen with `--no-audit` took 156 s. The
+  configuration's remaining screens can be walked afterwards with `--only`.
+- **Words in a menu's header aren't in the tree:** `picker-menu`'s
+  "Connections" header was never found; the stop looks for "Manage
+  connections" and scrolls to it. (2026-11-29, #403)
 
 ## Judged already: don't raise these again
 
@@ -188,6 +223,9 @@ Filled in from each round of picking. A line here also has its entry in
   glass is for what floats (#365); captions reach 4.5:1 (#365); every date
   follows the date format, weekday included (#366); an entry is a "line"
   (#367). A review now checks the app against these.
+- **The Split… sheet's heading in capitals** is the bank's description, as
+  on Unmatched; `Known.json`'s entry now covers `*unmatched*`. **"Nov 12" on
+  Dates & display** is the format's own name. (2026-11-29, #403)
 
 ## What was worth the time, and what wasn't
 

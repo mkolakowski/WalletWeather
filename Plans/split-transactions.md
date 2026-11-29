@@ -6,12 +6,12 @@ Tracking issue: #402
 
 | Phase | Apps | Issue | State |
 | --- | --- | --- | --- |
-| 1. Split lines everywhere | Server, Web, Core, iOS | #400 | Open; waits on open questions 1 to 5 |
+| 1. Split lines everywhere | Server, Web, Core, iOS | #400 | Open; ready to build (questions settled 2026-11-28) |
 | 2. Splitting from CSV import and the bank's lines | Server, Web, iOS | #401 | Open; waits on phase 1 |
 
 Planned 2026-11-28, from roadmap item 9, picked in a whats-next round. Your calls that day: a split is **split lines** under one transaction (not child transactions); the first phase is **everything at once** (server, web, the shared core, the iPhone, households on the iPhone alone, splits on bills, and tags per split line); **splitting straight from CSV import and the bank's lines waits** for phase 2; each phase is checked with **API tests**, plus `swift test` wherever the iPhone changes, as this project's rules already require.
 
-Sessions: may span: phase 1 touches every app and starts by settling five open questions with you. Phase 2 follows its release.
+Sessions: may span: phase 1 touches every app (its five questions were settled 2026-11-28). Phase 2 follows its release.
 
 ## Agents and tools
 
@@ -22,13 +22,13 @@ Sessions: may span: phase 1 touches every app and starts by settling five open q
 
 ## Open questions
 
-All five block phase 1. `/resolve-open-questions` works through them at its start.
+None. Questions 1 to 5 were settled 2026-11-28 ([decision](../docs/dev/decisions/split-transactions.md#2026-11-28-open-questions-1-to-5)):
 
-1. **What category does a split transaction show?** Options: "Split" with no category of its own (the lines carry them all); or keep a main category, which the lines then split from. Blocks phase 1.
-2. **Must the lines add up to the total?** Options: exactly, or it won't save; or whatever is left over stays in the transaction's own category as a "rest" line. Blocks phase 1.
-3. **Where the split editor sits.** On the web: a "Split…" item on the Forecast row's menu, opening a dialog; or lines that open under the row itself. On the iPhone: a section in the transaction's edit sheet; or a sheet of its own. Blocks phase 1.
-4. **A split bill marked paid at a different amount.** When a bill's planned $100 (say $60 and $40) is paid at $110, are the lines scaled to match ($66 and $44), or does the difference go to the first or last line? Blocks phase 1 (splits on bills).
-5. **Tags on a split transaction.** Do the transaction's own tags still count for the whole amount when its lines have tags of their own, or only the lines' tags? Blocks phase 1 (tags per split line).
+1. ~~**What category does a split transaction show?**~~ "Split (n)", with no category of its own; the lines carry them all.
+2. ~~**Must the lines add up to the total?**~~ Exactly, or it won't save; the editor shows what's left to place.
+3. ~~**Where the split editor sits.**~~ Web: "Split…" on the Forecast row's menu opens a dialog (and the same on a bill in Bills & income). iPhone: a Split section in the edit sheet, under Category.
+4. ~~**A split bill marked paid at a different amount.**~~ The lines are scaled to match, each keeping its share; any odd cent goes on the largest line.
+5. ~~**Tags on a split transaction.**~~ Both count: the transaction's tags cover the whole amount, and a line's tags its own amount.
 
 ## The plan
 
@@ -48,7 +48,7 @@ Today a transaction has one category (`transactions.category_id`), so a $120 gro
 
 **iPhone:** shows a split line's lines on Forecast and in the transaction sheet, and edits them there (question 3), against a server or in a household kept on the iPhone alone (`LocalStore`, the iPhone's backups and Copy to server). The UI conventions in `UISourceTests` apply, and each new sheet or state gets a line in `apps/ios/UITests/Screens.swift`.
 
-**You:** answer open questions 1 to 5 at the start.
+**You:** nothing up front; the five questions were answered 2026-11-28. Try a split on your instance after the release.
 
 **Done when:**
 - API tests cover the split routes (happy path and errors: lines that don't add up, another person's category, a transfer, a read-only share) and every total above with splits present.

@@ -71,6 +71,12 @@ same commit (or session) that introduces it.
 
 App version: **1.106.0** · Web version: **1.127.0** · Schema version: **44** · iOS version: **0.75.0**
 
+## [1.106.0] — 2026-11-29
+
+App version: **1.106.0** · Web version: **1.127.0** · Schema version: **44** · iOS version: **0.75.0**
+
+You can now split a CSV row before importing it and split a bank line on the Unmatched list, on the web and the iPhone, and split lines stay whole when matched or joined. No database changes.
+
 ### Added
 
 - **Split a CSV row before importing it.** In the CSV import's preview, each row has **Split…** (web) or **Split…** under the row (iPhone). It opens the same split screen as a Forecast line: parts with a category, amount, note and tags, what's left to place, and Save only once every cent is placed. A split row shows "Split (n)" in the Category column, and you can **Edit split…** or remove it. The parts are imported with the row. A row skipped as a duplicate is left alone, and previewing again numbers the rows afresh, so earlier splits are cleared. The preview lists the first 200 rows, so only those can be split. (#401)
@@ -3195,7 +3201,8 @@ App version: **1.4.0** · Web version: **1.4.0** · Schema version: **6**
 
 Pre-versioning. See `git log` for history.
 
-[Unreleased]: https://github.com/mkolakowski/walletweather/compare/v1.105.0...HEAD
+[Unreleased]: https://github.com/mkolakowski/walletweather/compare/v1.106.0...HEAD
+[1.106.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.106.0
 [1.105.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.105.0
 [1.102.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.102.0
 [1.101.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.101.0

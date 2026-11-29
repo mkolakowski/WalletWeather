@@ -71,6 +71,12 @@ same commit (or session) that introduces it.
 
 App version: **1.105.0** · Web version: **1.126.0** · Schema version: **44** · iOS version: **0.74.0**
 
+## [1.105.0] — 2026-11-29
+
+App version: **1.105.0** · Web version: **1.126.0** · Schema version: **44** · iOS version: **0.74.0**
+
+Split transactions: one line, or a bill, across several categories, on the web and the iPhone. Also in this release: a Needs attention list on the Dashboard, and calendar links for your bills and income. The database gains five tables and one column (schemas 42 to 44), added by itself when the server starts.
+
 ### Added
 
 - **Split transactions.** A line can now be split across categories: a $120 grocery run can be $90 in Groceries and $30 in Household. On the web, open a line on Forecast and choose **Split…**. A dialog shows a row for each part, with its category, amount, an optional note and its own tags. It shows what's left to place, **Rest** gives a part whatever is left, and Save only works once every cent is placed. A split line shows **Split (n)** where its category would be. Hover over it to see the parts. **Remove the split** asks which category the whole amount goes in. Reports, budgets, the Dashboard's spending chart, transaction search and the counts beside each category and tag all count each part in its own category. Tags on the line cover the whole amount, and a part's tags cover just that part. The line's balance, dates and bank match don't change. Transfers can't be split. (#400)
@@ -3181,7 +3187,8 @@ App version: **1.4.0** · Web version: **1.4.0** · Schema version: **6**
 
 Pre-versioning. See `git log` for history.
 
-[Unreleased]: https://github.com/mkolakowski/walletweather/compare/v1.102.0...HEAD
+[Unreleased]: https://github.com/mkolakowski/walletweather/compare/v1.105.0...HEAD
+[1.105.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.105.0
 [1.102.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.102.0
 [1.101.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.101.0
 [1.100.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.100.0

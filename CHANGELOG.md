@@ -69,7 +69,15 @@ same commit (or session) that introduces it.
 
 ## [Unreleased]
 
-App version: **1.105.0** · Web version: **1.126.0** · Schema version: **44** · iOS version: **0.74.0**
+App version: **1.106.0** · Web version: **1.127.0** · Schema version: **44** · iOS version: **0.75.0**
+
+### Added
+
+- **Split a CSV row before importing it.** In the CSV import's preview, each row has **Split…** (web) or **Split…** under the row (iPhone). It opens the same split screen as a Forecast line: parts with a category, amount, note and tags, what's left to place, and Save only once every cent is placed. A split row shows "Split (n)" in the Category column, and you can **Edit split…** or remove it. The parts are imported with the row. A row skipped as a duplicate is left alone, and previewing again numbers the rows afresh, so earlier splits are cleared. The preview lists the first 200 rows, so only those can be split. (#401)
+- **Split a bank line on the Unmatched list.** Each line on the Unmatched list (bank sync and email alerts, on the web and on the iPhone) has **Split…**. Saving splits the line and keeps it as its own line, so it leaves the list as "Leave as its own line" does. A line you split elsewhere (from Forecast) stays on the list and shows "Split (n)" there. (#401)
+- **A bank line you split yourself keeps its parts when it's matched.** Matching it to a bill's date or a planned line (or teaching a bill its name, which catches up lines already waiting) gives the paid line the parts you made. A bank line you didn't split gives the paid line the bill's parts, scaled to what the bank paid, as before. A planned line you'd split is scaled to the bank's amount, and goes back to its plan with its parts when you un-match it. (#401)
+- **Email alerts joined to bank rows keep split lines whole.** An alert's line you split, then joined to a bank row at another amount, has its parts scaled to the bank's amount, and back when the join is undone. A bank row you split yourself, then joined by hand, gives its parts to the alert's line when that has none, and gets them back when the join is undone. (#401)
+- `POST /api/accounts/{id}/bank-unmatched/{txn}/split` (new) splits an Unmatched line and keeps it. `POST /api/accounts/{id}/import/commit` takes `splits`, the parts of each row split in the preview, by the row's number from 0. `GET .../recurring` for one account now carries a split bill's parts, as `GET /api/recurring` does. (#401)
 
 ## [1.105.0] — 2026-11-29
 

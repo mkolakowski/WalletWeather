@@ -131,12 +131,15 @@ public struct CSVImportBody: Sendable, Encodable, Equatable {
     public var signs: CSVSigns = .amount
     public var defaultCategoryId: Int?
     public var skipDuplicates = true
+    /// Rows split in the preview (#401), by their place in it from 0: each
+    /// row's parts, which add up to its amount. Only on an import.
+    public var splits: [Int: [SplitBody]] = [:]
 
     public init(csvText: String) { self.csvText = csvText }
 
     enum CodingKeys: String, CodingKey {
         case csvText = "csv_text", hasHeader = "has_header", mapping, signs = "sign_convention"
-        case defaultCategoryId = "default_category_id", skipDuplicates = "skip_duplicates"
+        case defaultCategoryId = "default_category_id", skipDuplicates = "skip_duplicates", splits
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -147,6 +150,7 @@ public struct CSVImportBody: Sendable, Encodable, Equatable {
         try c.encode(signs, forKey: .signs)
         try c.encodeIfPresent(defaultCategoryId, forKey: .defaultCategoryId)
         try c.encode(skipDuplicates, forKey: .skipDuplicates)
+        if !splits.isEmpty { try c.encode(Dictionary(uniqueKeysWithValues: splits.map { (String($0.key), $0.value) }), forKey: .splits) }
     }
 }
 

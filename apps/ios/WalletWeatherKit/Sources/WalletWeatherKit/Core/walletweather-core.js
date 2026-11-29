@@ -1470,7 +1470,9 @@
   // the bills to make (in the order the server makes them), the lines to
   // add (each with its bill: {"new": place} or {"id": an existing one}, and
   // its tags, each once, #248) and the answer. Input as csvPreview, plus
-  // default_category_id and skip_duplicates.
+  // default_category_id and skip_duplicates, and `splits`, an object keyed by
+  // the numbers (from 0, as the preview lists them) of the rows split there
+  // (#401): each such row that's inserted carries its `row` in the plan.
   function csvCommit(input) {
     const ctx = csvContext(input);
     const skip = input.skip_duplicates !== false;
@@ -1480,7 +1482,9 @@
     const templates = [];
     const transactions = [];
     let inserted = 0, linked = 0, duplicates = 0;
+    let rowNumber = -1;
     for (const r of ctx.parsed.rows) {
+      rowNumber++;
       const category = ctx.categoryOf(r, fallback);
       let recurring = null;
       if (r.frequency) {
@@ -1514,10 +1518,14 @@
       }
       existing.add(key);
       const tagIDs = Array.from(new Set(ctx.tagsOf(r).matched)).sort((a, b) => a - b);
-      transactions.push({
+      const line = {
         date: r.date, description: r.description, amount: r.amount, notes: r.notes || null,
         category_id: category, recurring: recurring, tag_ids: tagIDs,
-      });
+      };
+      // A row split in the preview (#401): the host gets its number to put
+      // the parts on, only for the rows it named in `splits`.
+      if (input.splits && Object.prototype.hasOwnProperty.call(input.splits, String(rowNumber))) line.row = rowNumber;
+      transactions.push(line);
       inserted++;
       if (recurring !== null) linked++;
     }
@@ -1738,8 +1746,13 @@
     });
     return {
       count: rows.length,
-      lines: rows.map((t) => ({ id: t.id, date: lineDay(t), description: t.description,
-        amount: decFloat(dec(t.amount)), notes: t.notes, source: lineSource(t) })),
+      lines: rows.map((t) => {
+        const line = { id: t.id, date: lineDay(t), description: t.description,
+          amount: decFloat(dec(t.amount)), notes: t.notes, source: lineSource(t) };
+        // A line split elsewhere (#401), when it has parts.
+        if (hasSplits(t)) line.splits = splitRows(t.splits);
+        return line;
+      }),
     };
   }
 
@@ -1953,7 +1966,7 @@
   }
 
   root.WalletWeatherCore = {
-    version: "0.6.0",
+    version: "0.7.0",
     run: run,
     forecast: forecast,
     actualBalanceAsOf: actualBalanceAsOf,

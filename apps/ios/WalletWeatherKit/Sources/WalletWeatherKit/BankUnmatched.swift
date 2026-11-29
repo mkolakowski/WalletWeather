@@ -18,6 +18,8 @@ public struct BankUnmatched: Sendable, Codable, Equatable {
         public let notes: String?
         /// `bank`, or `alert` (an email alert's line, on a server).
         public let source: String
+        /// Its parts, for a line split elsewhere and still on the list (#401).
+        public var splits: [SplitLine]? = nil
     }
 }
 
@@ -92,6 +94,13 @@ extension APIClient {
             ? Body(transaction_id: choice.transactionId, recurring_id: nil, forecast_date: nil, remember: remember)
             : Body(transaction_id: nil, recurring_id: choice.recurringId, forecast_date: choice.forecastDate.description, remember: remember)
         return try await send("POST", "/api/accounts/\(account)/bank-unmatched/\(line)/match", body: body)
+    }
+
+    /// Splits the line across categories and keeps it as its own line (#401).
+    public func bankSplit(account: Int, line: Int, splits: [SplitBody]) async throws(APIError) {
+        struct Body: Encodable { let splits: [SplitBody] }
+        let _: EmptyAnswer = try await send("POST", "/api/accounts/\(account)/bank-unmatched/\(line)/split",
+                                            body: Body(splits: splits))
     }
 
     /// "Leave as its own line": off the Unmatched list.

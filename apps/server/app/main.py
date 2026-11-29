@@ -29,7 +29,7 @@ from urllib.parse import urlencode, urlsplit
 #      bump the WEB_VERSION constant in that file per the instructions
 #      at the top of it.
 # -----------------------------------------------------------------------------
-APP_VERSION = "1.105.0"
+APP_VERSION = "1.106.0"
 
 # --- APP CHANGELOG ------------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -6063,7 +6063,7 @@ def _bank_sync_locked(db: Session, user: User, conn: BankConnection, request: Re
             if alert_lines:
                 mine, tie = _alert_for_bank_row(acc, alert_lines, tx["date"], tx["amount"])
                 if mine is not None:
-                    _join_alert_line(mine, {"text": raw, "category_id": mapped, "how": "auto"},
+                    _join_alert_line(db, mine, {"text": raw, "category_id": mapped, "how": "auto"},
                                      tx["date"], tx["amount"], ref, run.id, pcat)
                     alert_lines.remove(mine)
                     run.joined += 1
@@ -6385,6 +6385,7 @@ def _match_rows(db: Session, account_id: int, include: tuple = ()) -> tuple[dict
     txns = (db.query(Transaction).filter(Transaction.account_id == account_id, or_(*wanted))
             .order_by(Transaction.id).all())
     iso = lambda d: d.isoformat() if d else None  # noqa: E731
+    split_lines = splitting.lines_of(db, "transaction", [t.id for t in txns if t.bank_ref or t.mail_ref])
     rows = []
     for t in txns:
         whole = not t.is_actual or t.bank_ref or t.mail_ref or t.id in include
@@ -6394,7 +6395,8 @@ def _match_rows(db: Session, account_id: int, include: tuple = ()) -> tuple[dict
                      "forecast_date": iso(t.forecast_date), "actual_date": iso(t.actual_date),
                      "is_actual": bool(t.is_actual), "bank_match": t.bank_match,
                      "has_bank_ref": bool(t.bank_ref), "has_mail_ref": bool(t.mail_ref),
-                     "bank_left": bool(t.bank_left)})
+                     "bank_left": bool(t.bank_left),
+                     **({"splits": split_lines[t.id]} if t.id in split_lines else {})})   # (#401)
     return ({"recurring": [{"id": r.id, "frequency": r.frequency, "day_of_month": r.day_of_month,
                             "anchor_date": iso(r.anchor_date), "end_date": iso(r.end_date),
                             "active": bool(r.active), "description": r.description, "amount": str(r.amount),
@@ -6513,6 +6515,18 @@ def _carry_sources(src: Transaction, dst: Transaction) -> None:
         setattr(dst, col, getattr(src, col))
 
 
+def _carry_splits(db: Session, src: Transaction, dst: Transaction) -> None:
+    """A bank line you split yourself, then matched (#401, decided
+    2026-11-29): the paid line takes the bank line's own parts, which
+    already add up to what the bank paid. A bank line you didn't split
+    leaves the paid line with its own: a bill's, scaled to the paid amount
+    (copied when the line was made), or a planned line's, scaled by the
+    caller. Call before the bank line is deleted."""
+    if splitting.has_lines(db, "transaction", src.id):
+        splitting.copy_lines(db, "transaction", src.id, "transaction", dst.id)
+        dst.category_id = None
+
+
 def _bank_text_of(t: Transaction) -> str:
     """A synced line's bank text: the full text in its notes when its name
     was shortened from it, else its name."""
@@ -6628,6 +6642,8 @@ def bank_match_by_hand(account_id: int, txn_id: int, body: BankMatchIn,
         t.amount, t.actual_date, t.is_actual = line.amount, day, True
         t.bank_match, t.bank_text = "hand", raw
         _carry_sources(line, t)
+        splitting.rescale(db, "transaction", t, t.amount)   # a split planned line (#401)
+        _carry_splits(db, line, t)
         paid = t
     elif body.recurring_id is not None and body.forecast_date is not None:
         rec = db.get(RecurringTransaction, body.recurring_id)
@@ -6644,6 +6660,7 @@ def bank_match_by_hand(account_id: int, txn_id: int, body: BankMatchIn,
             db, rec, occ, day, line.amount, line.mail_ref or line.bank_ref, raw, "hand",
             line.mail_run_id if src == "alert" else line.bank_sync_run_id, src)
         _carry_sources(line, paid)
+        _carry_splits(db, line, paid)   # (#401)
     else:
         raise HTTPException(400, "Give transaction_id, or recurring_id and forecast_date.")
     name = _line_name(line)
@@ -6674,6 +6691,7 @@ def _catch_up_taught(db: Session, acc: Account, rec: RecurringTransaction) -> in
         paid = _pay_bill_from_bank(db, rec, occ, day, t.amount, t.mail_ref or t.bank_ref, _bank_text_of(t),
                                    "auto", t.mail_run_id if src == "alert" else t.bank_sync_run_id, src)
         _carry_sources(t, paid)
+        _carry_splits(db, t, paid)   # (#401)
         db.delete(t)
         db.flush()
         n += 1
@@ -6686,6 +6704,26 @@ def bank_leave_unmatched(account_id: int, txn_id: int, user: User = Depends(curr
     """"Leave as its own line": takes it off the Unmatched list."""
     acc = _sync_log_account(db, user, account_id)
     _unmatched_line(db, acc, txn_id).bank_left = True
+    db.commit()
+    return {"ok": True}
+
+
+class BankSplitIn(BaseModel):
+    splits: list[SplitIn] = Field(min_length=2, max_length=splitting.SPLIT_LINES_MAX)
+
+
+@app.post("/api/accounts/{account_id}/bank-unmatched/{txn_id}/split")
+def bank_split_unmatched(account_id: int, txn_id: int, body: BankSplitIn,
+                         user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Splits a line on the Unmatched list across categories and keeps it as
+    its own line (#401, decided 2026-11-29): the parts must add up to its
+    amount, it takes no category of its own, and it leaves the list as
+    "Leave as its own line" does. After that it's an ordinary line,
+    changed from Forecast."""
+    acc = _sync_log_account(db, user, account_id)
+    line = _unmatched_line(db, acc, txn_id)
+    splitting.apply(db, user, "transaction", line, body.splits, line.amount)
+    line.bank_left = True
     db.commit()
     return {"ok": True}
 
@@ -6711,6 +6749,7 @@ def bank_unmatch(txn_id: int, user: User = Depends(current_user), db: Session = 
     else:
         if t.forecast_amount is not None:
             t.amount = t.forecast_amount
+            splitting.rescale(db, "transaction", t, t.amount)   # (#401)
         t.is_actual, t.actual_date = False, None
         t.bank_match = None
         t.bank_text = None
@@ -6826,19 +6865,20 @@ def _bank_row_for_alert(acc: Account, rows: list[Transaction], day: date, amount
     return _nearest_only(found)
 
 
-def _join_alert_line(t: Transaction, bank: dict, day: date, amount: Decimal, ref: str,
+def _join_alert_line(db: Session, t: Transaction, bank: dict, day: date, amount: Decimal, ref: str,
                      run_id: int | None, bank_category: str | None) -> None:
     """Joins a bank row to an alert's line (#210): the line takes the bank's
     id, and its amount and date unless the user changed them; the name,
     category, tags, notes and any bill it paid stay. `bank` is what the row
     was, kept for undoing (text, category_id, and a whole line's fields when
-    it was one)."""
+    it was one). A split line's parts scale to the new amount (#401)."""
     a_day, a_amt = _alert_own(t)
     if t.alert_values is None:
         t.alert_values = {"amount": str(a_amt), "date": a_day.isoformat()}
     cur = t.actual_date or t.forecast_date
     if t.amount == a_amt:
         t.amount = amount
+        splitting.rescale(db, "transaction", t, t.amount)
     if cur == a_day:
         if t.recurring_id is None and t.forecast_date == cur:
             t.forecast_date = day
@@ -6863,11 +6903,21 @@ def _join_lines(db: Session, alert: Transaction, bank: Transaction, how: str) ->
     """Joins a bank row that is already a line to an alert's line: the bank
     row's line goes into the alert's, and comes back if the join is undone."""
     kept = _bank_line_kept(db, bank, how)
+    # A bank row you split yourself (#401): its parts go in with it, onto
+    # the alert's line unless that has parts of its own, and come back if
+    # the join is undone.
+    own = splitting.lines_json(db, "transaction", bank.id)
+    if own:
+        kept["splits"] = own
+        if not splitting.has_lines(db, "transaction", alert.id):
+            splitting.copy_lines(db, "transaction", bank.id, "transaction", alert.id)
+            alert.category_id = None
+            kept["splits_carried"] = True
     day, amount, ref, run_id, pcat = (bank.actual_date or bank.forecast_date, bank.amount, bank.bank_ref,
                                       bank.bank_sync_run_id, bank.bank_category)
     db.delete(bank)
     db.flush()
-    _join_alert_line(alert, kept, day, amount, ref, run_id, pcat)
+    _join_alert_line(db, alert, kept, day, amount, ref, run_id, pcat)
 
 
 def _unjoin_line(db: Session, user: User, acc: Account, t: Transaction) -> Transaction:
@@ -6884,6 +6934,7 @@ def _unjoin_line(db: Session, user: User, acc: Account, t: Transaction) -> Trans
     ref, run_id = t.bank_ref, t.bank_sync_run_id
     if t.amount == bank_amt:
         t.amount = a_amt
+        splitting.rescale(db, "transaction", t, t.amount)   # (#401)
     if (t.actual_date or t.forecast_date) == bank_day:
         if t.recurring_id is None and t.forecast_date == bank_day:
             t.forecast_date = a_day
@@ -6909,6 +6960,11 @@ def _unjoin_line(db: Session, user: User, acc: Account, t: Transaction) -> Trans
         tags = [x for x in (data.get("tags") or []) if isinstance(x, int)]
         for (tid,) in (db.query(Tag.id).filter(Tag.id.in_(tags)).all() if tags else []):
             db.add(TransactionTag(transaction_id=b.id, tag_id=tid))
+        # Its own parts come back (#401), and leave the alert's line if
+        # they'd gone onto it with the join.
+        if data.get("splits"):
+            if splitting.restore_json(db, "transaction", b, data["splits"]) and data.get("splits_carried"):
+                splitting.clear(db, "transaction", t.id)
         return b
     # It came straight from the bank: as it would have landed, with the tag
     # rules of the person whose connection feeds the account (#265).
@@ -9582,6 +9638,10 @@ class CSVCommitIn(BaseModel):
     sign_convention: str = "amount"
     default_category_id: int | None = None
     skip_duplicates: bool = True
+    # Rows split in the preview (#401): {row number from 0, as the preview
+    # lists them: [split lines adding up to the row's amount]}. A row that's
+    # skipped as a duplicate is left alone.
+    splits: dict[int, list[SplitIn]] = Field(default_factory=dict)
 
 
 def _csv_core(name: str, payload, db: Session, user: User, acc: Account, **extra) -> dict:
@@ -9614,8 +9674,15 @@ def csv_import_commit(account_id: int, payload: CSVCommitIn,
         _own_category(db, user, payload.default_category_id)
     if payload.sign_convention not in ("amount", "amount_invert", "debit_credit"):
         raise HTTPException(400, "Invalid sign_convention")
+    rows_in_file = _csv_core("csvPreview", payload, db, user, acc)["row_count"] if payload.splits else 0
+    for row in payload.splits:
+        if not 0 <= row < rows_in_file:
+            raise HTTPException(400, f"There is no row {row} to split.")
+        if len(payload.splits[row]) < 2:
+            raise HTTPException(400, f"Row {row}: a split needs two or more lines")
     plan = _csv_core("csvCommit", payload, db, user, acc,
-                     default_category_id=payload.default_category_id, skip_duplicates=payload.skip_duplicates)
+                     default_category_id=payload.default_category_id, skip_duplicates=payload.skip_duplicates,
+                     splits={str(k): True for k in payload.splits})
     # New bills first, seeded from each series' latest row: their own amount
     # and category become the bill's, while each line below keeps its own
     # amount, so forecast-vs-actual still shows a price that drifted.
@@ -9653,6 +9720,8 @@ def csv_import_commit(account_id: int, payload: CSVCommitIn,
         db.flush()
         if row["tag_ids"]:
             _apply_tags(db, user, t, row["tag_ids"])
+        if row.get("row") in payload.splits:   # (#401) its parts must add up to the row
+            splitting.apply(db, user, "transaction", t, payload.splits[row["row"]], t.amount)
         _apply_tag_rules(db, user, t)
     db.commit()
     return plan["result"]

@@ -271,3 +271,43 @@ def row_pieces(row: dict) -> list[dict]:
         out.append({"category": ln.get("category_name"), "category_id": ln.get("category_id"),
                     "tags": tags, "forecast_amount": f[i], "actual_amount": a[i]})
     return out
+
+
+# ---------- Moving lines between items (#401) ----------
+
+def copy_lines(db: Session, from_kind: str, from_id: int, to_kind: str, to_id: int) -> None:
+    """Replace one item's split lines with a copy of another's (a bank line
+    you split, then matched to a bill's date: its own lines win). Both must
+    have ids."""
+    _replace(db, to_kind, to_id, _raw(db, from_kind, from_id))
+
+
+def lines_json(db: Session, kind: str, owner_id: int) -> list[dict]:
+    """An item's split lines as plain JSON, to keep on a joined line so
+    undoing the join brings them back: [{category_id, amount, note,
+    tag_ids}] with the amount as text."""
+    return [{"category_id": c, "amount": str(a), "note": n, "tag_ids": list(t)}
+            for c, a, n, t in _raw(db, kind, owner_id)]
+
+
+def restore_json(db: Session, kind: str, owner, data) -> bool:
+    """Give an item the lines `lines_json` kept (needs owner.id), leaving out
+    a category or tag that's gone since and refusing a set that no longer
+    adds up to the item's amount. True when the lines went on."""
+    if not isinstance(data, list) or not 2 <= len(data) <= SPLIT_LINES_MAX:
+        return False
+    cats = {i for (i,) in db.query(Category.id)}
+    tags = {i for (i,) in db.query(Tag.id)}
+    rows = []
+    try:
+        for ln in data:
+            cat = ln.get("category_id")
+            rows.append((cat if cat in cats else None, Decimal(str(ln["amount"])), ln.get("note"),
+                         [t for t in ln.get("tag_ids") or [] if t in tags]))
+    except (AttributeError, KeyError, TypeError, ArithmeticError, ValueError):
+        return False
+    if any(r[1] == 0 for r in rows) or sum(r[1] for r in rows) != owner.amount:
+        return False
+    _replace(db, kind, owner.id, rows)
+    owner.category_id = None
+    return True

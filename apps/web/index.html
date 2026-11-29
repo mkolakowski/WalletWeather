@@ -3337,7 +3337,7 @@ const fmtShort = v => {
 //   3. If the change also touches backend behavior, also bump APP_VERSION
 //      in apps/server/app/main.py per the instructions there.
 // ----------------------------------------------------------------------------
-const WEB_VERSION = "1.126.0";
+const WEB_VERSION = "1.127.0";
 
 // --- WEB CHANGELOG ----------------------------------------------------------
 // Format for every new line (keep newest at TOP):
@@ -3347,6 +3347,7 @@ const WEB_VERSION = "1.126.0";
 //
 // When you bump WEB_VERSION, add the matching line here. Do not rewrite
 // history — only append new entries.
+// 1.127.0 (2026-11-29, claude+mkolakowski): (#401) Split from CSV import and the bank's lines. CSV import's preview rows get Split… (splitImportRow, the same dialog; the parts are kept in _importRowSplits by row number, shown as splitPill, and sent as `splits` with the commit; a duplicate row has none). The Unmatched list (Bank sync and Email alerts) gets Split… on each line (bankSplitLine → POST /api/accounts/{id}/bank-unmatched/{txn}/split), which also keeps the line as its own line, and a "Split (n)" pill on a line split elsewhere. openSplitDialog takes opts.canRemove (false hides "Remove the split").
 // 1.126.0 (2026-11-29, claude+mkolakowski): (#400) Split transactions: "Split…" on an opened Forecast line (line editor and spreadsheet row; not on transfers or read-only accounts) and on a bill's edit row in Bills & income opens <dialog id="splitDialog"> (openSplitDialog: a row per line with category, amount in the total's sign, note, tag picker, Rest and ✕; + Add a line; what's left to place, Save only when every cent is placed; Remove the split asks for a category). Saves PATCH/POST with `splits` (openForecastSplit; a projected bill date becomes its own line) or PATCH /api/recurring/{id} (openRecurringSplit). A split line or bill shows splitPill "Split (n)" (lines in its title) in place of its category: Forecast, the line editor, Bills & income and transaction search.
 // 1.125.0 (2026-11-28, claude+mkolakowski): (#397) Settings → Sharing → "Calendar links" (#calendarFeedsPanel): name, reaches ahead (30, 90 or 365 days), accounts ticked, Show amounts (off) and Keep dates already paid (on); Make link shows the link once (location.origin + /calendar/<token>.ics, Copy, "Subscribe on this device" as webcal://) with where to paste it; the list says how each link was set and when it was last fetched, with Revoke (GET/POST/DELETE /api/calendar-feeds).
 // 1.124.0 (2026-11-28, claude+mkolakowski): (#396) Needs attention: a strip above "Rest of this month" on the Dashboard (#dashAttention, loadDashAttention/renderDashAttention from GET /api/attention), hidden when empty: Below zero, Past due, Due soon / Coming in and Over budget lines, each with Open (that account's Forecast) or Budgets; five shown, then "Show N more". Settings → Appearance → "Needs attention looks ahead" (3, 7 or 14 days; me.attention_days through PATCH /api/me/preferences; unset = 7).
@@ -10028,7 +10029,7 @@ function openSplitDialog(opts) {
          amount: String(Math.abs(opts.total)), note: '', tag_ids: [] },
        { category_id: null, category_name: null, amount: '', note: '', tag_ids: [] }];
   _split = { title: opts.title, subtitle: opts.subtitle || '', total: opts.total, sign, lines,
-             wasSplit: given.length > 0, onSave: opts.onSave, unsplitting: false,
+             wasSplit: given.length > 0, canRemove: opts.canRemove !== false, onSave: opts.onSave, unsplitting: false,
              category_id: opts.category_id || null };
   _renderSplitDialog();
   const dlg = document.getElementById('splitDialog');
@@ -10087,7 +10088,7 @@ function _renderSplitDialog() {
     ? `<div class="split-unsplit"><label for="splitUnsplitCat">Put the whole amount in</label>
          <select id="splitUnsplitCat">${'<option value="">Uncategorized</option>' + categories.map(c =>
            `<option value="${c.id}"${c.id === (st.lines[0] && st.lines[0].category_id) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>`
-    : (st.wasSplit ? '<button type="button" class="ghost" onclick="splitStartUnsplit()">Remove the split</button>' : '<span></span>');
+    : ((st.wasSplit && st.canRemove) ? '<button type="button" class="ghost" onclick="splitStartUnsplit()">Remove the split</button>' : '<span></span>');
   dlg.innerHTML = `
     <div class="split-head">
       <h3 id="splitDialogTitle">${escapeHtml(st.title)}</h3>
@@ -11626,6 +11627,7 @@ async function bankShowUnmatched(accountId, boxId) {
   // Which lines can be joined by hand, are joined, or never posted (#210).
   let joins = { can_join: false, joined: [], never_posted: [] };
   try { joins = await api(`/api/accounts/${accountId}/bank-unmatched/joins`); } catch (_) {}
+  _unmatchedLines = Object.fromEntries(data.lines.map(l => [l.id, l]));   // for Split… (#401)
   data.lines.forEach(l => {
     l.joined = (joins.joined || []).includes(l.id);
     l.never_posted = (joins.never_posted || []).includes(l.id);
@@ -11635,13 +11637,14 @@ async function bankShowUnmatched(accountId, boxId) {
   // An alert line and a bank row on an account with both can be joined by
   // hand; an alert line no bank row met in 10 days is "Never posted" (#210).
   const rows = data.lines.map(l => `<tr>
-      <td>${escapeHtml(l.description)}${l.never_posted
+      <td>${escapeHtml(l.description)}${(l.splits && l.splits.length) ? ' ' + splitPill(l.splits) : ''}${l.never_posted
           ? ` <span class="pill unmatched" title="No line from your bank has met this email alert.">Never posted</span>
              <div class="le-hint" style="font-size:11px;color:var(--muted)">No bank line in 10 days: a dropped hold or a declined charge? Delete it or keep it.</div>` : ''}</td>
       <td class="fit">${escapeHtml(fmtDate(l.date))}</td>
       <td class="num fit ${l.amount >= 0 ? 'pos' : 'neg'}">${escapeHtml(fmt(l.amount))}</td>
       ${l.notes ? `<td class="notes-col" title="${escapeAttr(l.notes)}">${escapeHtml(l.notes)}</td>` : '<td class="notes-col muted">—</td>'}
       <td class="fit"><button class="ghost" onclick="openMatchPopin(${accountId}, ${l.id})">Match…</button>
+        <button class="ghost" onclick="bankSplitLine(${accountId}, ${l.id})" title="Split this line across categories and keep it as its own line">Split…</button>
         ${l.can_join ? `<button class="ghost" onclick="openJoinPopin(${accountId}, ${l.id})">Join…</button>` : ''}
         ${l.never_posted
           ? `<button class="ghost" onclick="bankDeleteNeverPosted(${accountId}, ${l.id})">Delete</button>
@@ -12033,6 +12036,28 @@ async function bankLeaveLine(accountId, txnId) {
     await api(`/api/accounts/${accountId}/bank-unmatched/${txnId}/leave`, { method: 'POST' });
   } catch (e) { _bankUnmatchedSay(errText(e), 'var(--bad)'); return; }
   await _bankRefreshUnmatched(accountId, 'Left as its own line.');
+}
+
+// Split… on an Unmatched line (#401, decided 2026-11-29): the same dialog as
+// Forecast's. Saving splits the line and keeps it as its own line, so it
+// leaves the list as "Leave as its own line" does.
+let _unmatchedLines = {};
+function bankSplitLine(accountId, txnId) {
+  const l = _unmatchedLines[txnId];
+  if (!l) return;
+  openSplitDialog({
+    title: `Split “${l.description}”`,
+    subtitle: fmtDate(l.date),
+    total: l.amount,
+    lines: l.splits || [],
+    category_id: null,
+    canRemove: false,   // it's kept as its own line; un-splitting is on Forecast
+    onSave: async (lines) => {
+      await api(`/api/accounts/${accountId}/bank-unmatched/${txnId}/split`, {
+        method: 'POST', body: JSON.stringify({ splits: lines }) });
+      await _bankRefreshUnmatched(accountId, 'Split, and kept as its own line.');
+    },
+  });
 }
 
 // Reload the list and the counts on the accounts table behind it, and the
@@ -14579,6 +14604,8 @@ async function deleteTransfer(id) {
 // via openImportPage(). The page has its own target-account selector so it
 // also works if the user lands on it directly (e.g. deep link).
 let _importPreviewMapping = null;
+let _importPreviewData = null;   // the last preview, to draw again when a row is split (#401)
+let _importRowSplits = {};       // {row number from 0: split lines} for rows split in the preview (#401)
 let _importPreviewSign = 'amount';
 let _importPreviewHasHeader = true;
 let _importAccountId = null; // independent of currentAccountId (Forecast page)
@@ -14637,6 +14664,8 @@ function initImportPage() {
   document.getElementById('importCommitBtn').disabled = true;
   document.getElementById('importPageError').classList.add('hidden');
   _importPreviewMapping = null;
+  _importPreviewData = null;
+  _importRowSplits = {};
 }
 
 function downloadImportTemplate() {
@@ -14674,13 +14703,26 @@ async function runImportPreview() {
   _importPreviewMapping = data.mapping;
   _importPreviewSign = sign_convention;
   _importPreviewHasHeader = has_header;
+  _importPreviewData = data;
+  _importRowSplits = {};   // a new preview numbers the rows afresh
   document.getElementById('importPreviewSummary').textContent =
     `${data.row_count} row(s) parsed · ${data.recurring_count||0} recurring · ` +
     `${data.duplicate_count} duplicate(s) · ${data.skipped_count} skipped`;
+  _renderImportPreview();
+  document.getElementById('importCommitBtn').disabled = !(data.row_count > 0);
+}
+
+// The preview's rows (#401: each can be split, by its number from 0).
+function _renderImportPreview() {
+  const data = _importPreviewData;
+  if (!data) return;
   const FREQ_LABEL = { monthly_day: 'Monthly', weekly: 'Weekly', biweekly: 'Biweekly' };
-  const rows = data.rows.map(r => {
+  const rows = data.rows.map((r, i) => {
     let catCell = '<span style="color:var(--muted)">—</span>';
-    if (r.category_name) {
+    const parts = _importRowSplits[i];
+    if (parts) {
+      catCell = splitPill(parts.map(p => ({ category_name: p.category_name, amount: p.amount })), `splitImportRow(${i})`);
+    } else if (r.category_name) {
       catCell = r.category_matched
         ? escapeHtml(r.category_name)
         : `${escapeHtml(r.category_name)} <span style="color:var(--warn)" title="No category named &quot;${escapeHtml(r.category_name)}&quot; — will use the default category below instead">(unmatched)</span>`;
@@ -14710,7 +14752,8 @@ async function runImportPreview() {
     <td>${catCell}</td>
     <td>${tagsCell}</td>
     <td>${freqCell}</td>
-    <td>${r.duplicate?'duplicate':''}</td>
+    <td>${r.duplicate ? 'duplicate'
+      : `<button type="button" class="ghost" onclick="splitImportRow(${i})" title="Split this row across categories before importing">${parts ? 'Edit split…' : 'Split…'}</button>`}</td>
   </tr>`;
   }).join('');
   document.getElementById('importPreviewWrap').innerHTML = `
@@ -14718,7 +14761,30 @@ async function runImportPreview() {
       <thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>Category</th><th>Tags</th><th>Recurs</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
-  document.getElementById('importCommitBtn').disabled = !(data.row_count > 0);
+}
+
+// Split… on a preview row (#401): the same dialog as Forecast's. The parts
+// are kept here and sent with the commit by the row's number.
+function splitImportRow(i) {
+  const r = _importPreviewData && _importPreviewData.rows[i];
+  if (!r) return;
+  const held = _importRowSplits[i];
+  openSplitDialog({
+    title: `Split “${r.description}”`,
+    subtitle: fmtDate(r.date),
+    total: r.amount,
+    lines: held ? held.map(p => ({ category_id: p.category_id, category_name: p.category_name, amount: p.amount,
+                                   note: p.note, tags: (p.tag_ids || []).map(id => ({ id })) })) : [],
+    category_id: null,
+    onSave: async (lines) => {
+      if (lines.length) {
+        _importRowSplits[i] = lines.map(l => ({ ...l, category_name: (categories.find(c => c.id === l.category_id) || {}).name || null }));
+      } else {
+        delete _importRowSplits[i];
+      }
+      _renderImportPreview();
+    },
+  });
 }
 
 async function runImportCommit() {
@@ -14733,6 +14799,9 @@ async function runImportCommit() {
     sign_convention: _importPreviewSign,
     default_category_id: default_category_id ? Number(default_category_id) : null,
     skip_duplicates,
+    // Rows split in the preview (#401), by number: only the parts the server reads.
+    splits: Object.fromEntries(Object.entries(_importRowSplits).map(([n, parts]) => [n,
+      parts.map(({ category_id, amount, note, tag_ids }) => ({ category_id, amount, note, tag_ids }))])),
   });
   try {
     const data = await api('/api/accounts/' + _importAccountId + '/import/commit', {

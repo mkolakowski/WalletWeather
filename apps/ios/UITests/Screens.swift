@@ -139,6 +139,9 @@ extension Screen {
         Screen("local-backup", .sample, ["WW_DEBUG_SETTINGS": "backup"], shows: "Back up to iCloud Drive"),
         Screen("local-move", .sample, ["WW_DEBUG_SETTINGS": "move"], shows: "Export for a server"),
         Screen("local-bank", .sample, ["WW_DEBUG_SETTINGS": "bank", "WW_DEBUG_BANK": "connected"], shows: "Example Bank"),
+        // Split… on an Unmatched line (#401): the split sheet over the list, two lines, the whole amount on the first.
+        Screen("settings-unmatched-split", .demo, ["WW_DEBUG_PLACE": "more", "WW_DEBUG_UNMATCHED": "1"], shows: "Every cent is placed", scrolls: false,
+               steps: [.tap("Split…")]),
         Screen("local-unmatched", .sample, ["WW_DEBUG_PLACE": "more", "WW_DEBUG_BANK": "unmatched"], shows: "Unmatched"),
         Screen("local-change-transfer", .sample, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_CHANGE_TRANSFER": "1"], shows: "Change transfer", scrolls: false),
         Screen("local-copy-to-server", .sample, ["WW_DEBUG_COPY": "sample", "WW_DEBUG_CONNECTIONS": "sample"], shows: "Copy to a server", scrolls: false),

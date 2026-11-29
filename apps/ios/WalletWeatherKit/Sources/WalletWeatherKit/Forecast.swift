@@ -486,6 +486,18 @@ public struct SplitBody: Sendable, Encodable, Equatable {
     public let note: String?
     public let tagIds: [Int]
 
+    public init(categoryId: Int?, amount: Double, note: String?, tagIds: [Int]) {
+        self.categoryId = categoryId
+        self.amount = amount
+        self.note = note
+        self.tagIds = tagIds
+    }
+
+    /// Cents as a plain JSON number (`-812.34`, not `-812.3399999…`).
+    static func number(_ value: Decimal) -> Double {
+        Double(Money(value).amount.description) ?? (value as NSDecimalNumber).doubleValue
+    }
+
     enum CodingKeys: String, CodingKey {
         case amount, note
         case categoryId = "category_id", tagIds = "tag_ids"

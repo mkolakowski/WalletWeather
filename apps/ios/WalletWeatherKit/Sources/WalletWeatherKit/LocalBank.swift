@@ -179,6 +179,8 @@ extension LocalServer {
             .sorted { $0.recurringID != $1.recurringID ? $0.recurringID < $1.recurringID : $0.date < $1.date }
         let lines = try ordered(LocalTransaction.self, context, added: \.added, id: \.id)
             .filter { $0.accountID == id && !$0.isDeleted }
+        let categories = try categoryNames(context)
+        let tags = try tagIndex(context)
         return [
             "recurring": recs.map { r in
                 ["id": r.id, "frequency": r.frequency, "day_of_month": null(r.dayOfMonth), "anchor_date": null(r.anchorDate),
@@ -187,10 +189,13 @@ extension LocalServer {
             },
             "skips": skips.map { ["recurring_id": $0.recurringID, "date": $0.date] },
             "transactions": lines.map { t in
-                ["id": t.id, "recurring_id": null(t.recurringID), "transfer_id": null(t.transferID), "description": t.name,
+                var row: [String: Any] = ["id": t.id, "recurring_id": null(t.recurringID), "transfer_id": null(t.transferID), "description": t.name,
                  "notes": null(t.notes), "amount": Self.decimal(t.amount), "forecast_date": null(t.forecastDate),
                  "actual_date": null(t.actualDate), "is_actual": t.isActual, "bank_match": null(t.bankMatch),
-                 "has_bank_ref": t.bankRef != nil, "has_mail_ref": false, "bank_left": t.bankLeft] as [String: Any]
+                 "has_bank_ref": t.bankRef != nil, "has_mail_ref": false, "bank_left": t.bankLeft]
+                // A synced line split elsewhere shows its parts on the list (#401).
+                if t.bankRef != nil, let parts = splitRows(t.splitsJSON, categories, tags: tags) { row["splits"] = parts }
+                return row
             },
         ]
     }
@@ -289,6 +294,8 @@ extension LocalServer {
             t.bankMatch = "hand"
             t.bankText = raw
             t.bankRef = line.bankRef
+            // A split planned line scales to the bank's amount (#401).
+            t.splitsJSON = Self.splitsJSON(try scaled(Self.storedSplits(t.splitsJSON), to: t.amount))
             paid = t
         } else if let rid = int(body, "recurring_id"), let occ = body["forecast_date"] as? String, LocalDay(occ) != nil {
             guard let rec = try context.fetch(FetchDescriptor<LocalRecurring>(predicate: #Predicate { $0.id == rid })).first,
@@ -308,6 +315,7 @@ extension LocalServer {
         } else {
             throw Problem.invalid("Give transaction_id, or recurring_id and forecast_date.")
         }
+        carrySplits(from: line, to: paid)
         let name = learnName(of: line)
         try dropLinks(line: line.id, context)
         context.delete(line)
@@ -330,13 +338,40 @@ extension LocalServer {
         for hit in try runMatch("bankCatchUp", input) as? [[String: Any]] ?? [] {
             guard let tid = hit["transaction_id"] as? Int, let occ = hit["forecast_date"] as? String,
                   let t = try? line(tid, context) else { continue }
-            try payBill(rec, occ: occ, day: t.actualDate ?? t.forecastDate ?? occ, amount: t.amount, ref: t.bankRef,
-                        raw: bankText(of: t), how: "auto", context)
+            let paid = try payBill(rec, occ: occ, day: t.actualDate ?? t.forecastDate ?? occ, amount: t.amount, ref: t.bankRef,
+                                   raw: bankText(of: t), how: "auto", context)
+            carrySplits(from: t, to: paid)
             try dropLinks(line: t.id, context)
             context.delete(t)
             n += 1
         }
         return n
+    }
+
+    /// `POST .../bank-unmatched/{line}/split` (#401, decided 2026-11-29):
+    /// splits the line across categories and keeps it as its own line: the
+    /// parts must add up to its amount, it takes no category of its own, and
+    /// it leaves the list as "Leave as its own line" does.
+    func bankSplit(account id: Int?, line lineID: Int?, _ body: [String: Any], _ context: ModelContext) throws -> Any {
+        let acc = try account(id, context)
+        let line = try unmatchedLine(acc.id, lineID, context)
+        guard let parts = try readSplits(body, total: line.amount, context), parts.count >= 2 else {
+            throw Problem.invalid("A split needs two or more lines")
+        }
+        line.splitsJSON = Self.splitsJSON(parts)
+        line.categoryID = nil
+        line.bankLeft = true
+        return ["ok": true]
+    }
+
+    /// A bank line you split yourself, then matched (#401): the paid line
+    /// takes its own parts, which add up to what the bank paid. One you
+    /// didn't split leaves the paid line with its own (a bill's, scaled to
+    /// what was paid, or a planned line's, scaled by the caller).
+    private func carrySplits(from line: LocalTransaction, to paid: LocalTransaction) {
+        guard line.splitsJSON != nil else { return }
+        paid.splitsJSON = line.splitsJSON
+        paid.categoryID = nil
     }
 
     /// `POST .../bank-unmatched/{line}/leave`: "Leave as its own line".

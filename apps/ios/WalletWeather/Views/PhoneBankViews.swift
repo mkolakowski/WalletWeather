@@ -314,6 +314,9 @@ struct UnmatchedListView: View {
     @State private var problem: String?
     @State private var matching: Matching?
     @State private var note: String?
+    /// The line being split (#401) and the categories to split it into.
+    @State private var splitting: Matching?
+    @State private var categories: [TransactionCategory] = []
 
     struct Matching: Identifiable {
         let account: Int
@@ -351,6 +354,15 @@ struct UnmatchedListView: View {
         .sheet(item: Binding(get: { sizeClass == .regular ? nil : matching }, set: { matching = $0 })) { m in
             MatchSheet(account: m.account, line: m.line, canWrite: canWrite, done: finished)
         }
+        .sheet(item: $splitting) { target in
+            SplitSetSheet(name: target.line.description, detail: target.line.date.short, categories: categories,
+                          draft: SplitSetDraft(total: target.line.amount.amount, categoryId: nil,
+                                               existing: target.line.splits ?? []),
+                          onSave: { parts in
+                try await model.client?.bankSplit(account: target.account, line: target.line.id, splits: parts)
+                finished("Split \(target.line.description), and kept it as its own line.")
+            })
+        }
     }
 
     /// A match or a leave went through: say so, and ask again.
@@ -363,7 +375,7 @@ struct UnmatchedListView: View {
 
     private func page(edges: FoldPanes.Edges, selected: Int?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Lines from your bank that paid no planned line. Match one to the bill or line it paid, or leave it as its own line.")
+            Text("Lines from your bank that paid no planned line. Match one to the bill or line it paid, split it across categories, or leave it as its own line.")
                 .font(.footnote).foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
             if !canWrite {
@@ -408,6 +420,10 @@ struct UnmatchedListView: View {
                 Button("Match…") { matching = Matching(account: account, line: line) }
                     .buttonStyle(.glass)
                     .frame(minHeight: 44)
+                Button("Split…") { splitting = Matching(account: account, line: line) }
+                    .buttonStyle(.glass)
+                    .frame(minHeight: 44)
+                    .disabled(!canWrite)
                 Button("Leave") { Task { await leave(line, account: account) } }
                     .buttonStyle(.glass)
                     .frame(minHeight: 44)
@@ -434,6 +450,7 @@ struct UnmatchedListView: View {
                 if !list.lines.isEmpty { found.append((account, list.lines)) }
             }
             groups = found.map { (account: $0.0, lines: $0.1) }
+            categories = (try? await client.categories()) ?? categories
             problem = nil
         } catch {
             problem = AppModel.describe(error)

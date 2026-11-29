@@ -233,6 +233,8 @@ public final class LocalServer: @unchecked Sendable {
             return try bankMatchByHand(account: id, line: Int(rest[3]), body, context)
         case ("POST", "accounts", 5) where rest[2] == "bank-unmatched" && rest[4] == "leave":
             return try bankLeave(account: id, line: Int(rest[3]), context)
+        case ("POST", "accounts", 5) where rest[2] == "bank-unmatched" && rest[4] == "split":
+            return try bankSplit(account: id, line: Int(rest[3]), body, context)
         default:
             throw Problem.notFound(Self.needsServer)
         }
@@ -295,7 +297,7 @@ public final class LocalServer: @unchecked Sendable {
             .map { ["id": $0.id, "name": $0.name, "color": $0.color as Any? ?? NSNull()] }
     }
 
-    private func categoryNames(_ context: ModelContext) throws -> [Int: LocalCategory] {
+    func categoryNames(_ context: ModelContext) throws -> [Int: LocalCategory] {
         Dictionary(try context.fetch(FetchDescriptor<LocalCategory>()).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 
@@ -823,6 +825,10 @@ public final class LocalServer: @unchecked Sendable {
             }
             input["default_category_id"] = fallback as Any? ?? NSNull()
             input["skip_duplicates"] = body["skip_duplicates"] as? Bool ?? true
+            // Rows split in the preview (#401), by their place in it from 0.
+            if let given = body["splits"] as? [String: Any], !given.isEmpty {
+                input["splits"] = Dictionary(uniqueKeysWithValues: given.keys.map { ($0, true) })
+            }
         }
         let lines = try ordered(LocalTransaction.self, context, added: \.added, id: \.id).filter { $0.accountID == account.id }
         input["lines"] = lines.compactMap { t -> [String: Any]? in
@@ -846,6 +852,22 @@ public final class LocalServer: @unchecked Sendable {
         guard commit else { return answer }
         guard let plan = answer as? [String: Any], let result = plan["result"] else {
             throw Problem(status: 500, detail: "The import couldn't be worked out.")
+        }
+        // Parts of the rows split in the preview (#401), checked before anything
+        // is added: each set must add up to its row's amount.
+        let given = body["splits"] as? [String: Any] ?? [:]
+        let totalRows = ((result as? [String: Any])?["total_rows"] as? NSNumber)?.intValue ?? 0
+        var rowSplits: [Int: [StoredSplit]] = [:]
+        for (key, value) in given {
+            guard let n = Int(key), (0..<totalRows).contains(n) else { throw Problem.invalid("There is no row \(key) to split.") }
+            guard let planned = (plan["transactions"] as? [[String: Any]])?.first(where: { ($0["row"] as? NSNumber)?.intValue == n }) else {
+                continue   // skipped as a duplicate: left alone
+            }
+            let amount = (planned["amount"] as? NSNumber)?.doubleValue ?? 0
+            guard let lines = try readSplits(["splits": value], total: amount, context), lines.count >= 2 else {
+                throw Problem.invalid("Row \(n): a split needs two or more lines")
+            }
+            rowSplits[n] = lines
         }
         // Rows keep the file's order: each is "added" a moment after the last.
         let start = Date.now
@@ -882,6 +904,10 @@ public final class LocalServer: @unchecked Sendable {
             line.forecastDate = day
             line.isActual = true
             line.added = next()
+            if let n = (row["row"] as? NSNumber)?.intValue, let parts = rowSplits[n] {
+                line.splitsJSON = Self.splitsJSON(parts)
+                line.categoryID = nil
+            }
             context.insert(line)
             for case let tag as Int in row["tag_ids"] as? [Any] ?? [] { context.insert(LocalTagLink(tagID: tag, transactionID: line.id)) }
             try applyRules(to: line, context)

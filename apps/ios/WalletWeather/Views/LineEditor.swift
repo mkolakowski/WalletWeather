@@ -498,7 +498,7 @@ struct LineEditor: View {
 
 /// One split line in the editor (#400): its category and amount on top, its
 /// note and tags under them, and Rest to give it what's left to place.
-private struct SplitLineRow: View {
+struct SplitLineRow: View {
     @Binding var split: SplitDraft
     let categories: [TransactionCategory]
     let takeRest: () -> Void

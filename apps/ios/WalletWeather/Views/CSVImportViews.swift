@@ -81,6 +81,13 @@ private struct RememberedColumns: Codable {
     }
 }
 
+/// A preview row's place, to open its split sheet.
+private struct RowToSplit: Identifiable { let id: Int }
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
 struct CSVImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -100,6 +107,10 @@ struct CSVImportSheet: View {
     /// Bumped by each change, so only the latest preview lands.
     @State private var asked = 0
     @State private var showColumns = false
+    /// Rows split in the preview (#401), by their place in it from 0, and the row being split.
+    @State private var rowSplits: [Int: [SplitBody]] = [:]
+    @State private var rowSplitNames: [Int: [String?]] = [:]
+    @State private var splittingRow: Int?
 
     private var host: String { model.connection?.host ?? "" }
 
@@ -133,6 +144,9 @@ struct CSVImportSheet: View {
                 }
             }
             .disabled(importing)
+            .sheet(item: Binding(get: { splittingRow.map(RowToSplit.init) }, set: { splittingRow = $0?.id })) { target in
+                if let row = preview?.rows[safe: target.id] { splitSheet(row, at: target.id) }
+            }
             .task { await start() }
             .onChange(of: accountId) { old, new in if old != nil, new != nil { remember(reset: true) } }
             .onChange(of: body_.hasHeader) { Task { await refresh() } }
@@ -217,7 +231,7 @@ struct CSVImportSheet: View {
     private func rows(_ preview: CSVPreview) -> some View {
         Group {
             Section {
-                ForEach(preview.rows) { row in
+                ForEach(Array(preview.rows.enumerated()), id: \.element.id) { position, row in
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(row.description).lineLimit(1)
@@ -231,9 +245,16 @@ struct CSVImportSheet: View {
                             if let template = row.recurringTemplate {
                                 Text(template == "existing" ? "· joins its bill" : "· makes a bill")
                             }
-                            if let name = row.categoryName { Text("· \(name)\(row.categoryMatched ? "" : " (no such category)")") }
+                            if let parts = rowSplits[position] { Text("· Split (\(parts.count))") }
+                            else if let name = row.categoryName { Text("· \(name)\(row.categoryMatched ? "" : " (no such category)")") }
                         }
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if !(row.duplicate && body_.skipDuplicates) {
+                            Button(rowSplits[position] == nil ? "Split…" : "Edit split…") { splittingRow = position }
+                                .font(.subheadline)
+                                .buttonStyle(.borderless)
+                                .frame(minHeight: 44, alignment: .leading)
+                        }
                     }
                     .opacity(row.duplicate && body_.skipDuplicates ? 0.5 : 1)
                 }
@@ -251,6 +272,25 @@ struct CSVImportSheet: View {
                 }
             }
         }
+    }
+
+    /// The sheet for one preview row (#401): its parts are kept here and sent with the import.
+    private func splitSheet(_ row: CSVPreview.Row, at position: Int) -> some View {
+        let held = rowSplits[position]
+        let existing = (held ?? []).enumerated().map { i, part in
+            SplitLine(categoryId: part.categoryId, categoryName: rowSplitNames[position]?[i] ?? nil,
+                      amount: Money(Decimal(part.amount)), note: part.note,
+                      tags: part.tagIds.map { TagInfo(id: $0, name: "", color: nil) })
+        }
+        return SplitSetSheet(name: row.description, detail: row.date.short, categories: categories,
+                             draft: SplitSetDraft(total: row.amount.amount, categoryId: nil, existing: existing),
+                             onSave: { parts in
+            rowSplits[position] = parts
+            rowSplitNames[position] = parts.map { part in categories.first { $0.id == part.categoryId }?.name }
+        }, onRemove: held == nil ? nil : {
+            rowSplits[position] = nil
+            rowSplitNames[position] = nil
+        })
     }
 
     // MARK: Work
@@ -314,6 +354,8 @@ struct CSVImportSheet: View {
             }
             guard mine == asked else { return }
             preview = answer
+            rowSplits = [:]   // a new reading numbers the rows afresh (#401)
+            rowSplitNames = [:]
             if body_.mapping == nil { body_.mapping = answer.mapping }
             problem = nil
         } catch {
@@ -329,6 +371,7 @@ struct CSVImportSheet: View {
         defer { importing = false }
         var body = body_
         if body.mapping == nil { body.mapping = preview.mapping }
+        body.splits = rowSplits
         do {
             done = try await client.commitImport(body, account: accountId)
             RememberedColumns(headers: preview.headers, mapping: body.mapping ?? preview.mapping,

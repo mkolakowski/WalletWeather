@@ -14,6 +14,7 @@
 		0E50FD7DF2A071A170661300 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 319D4205BFCC35DC6757600B /* DashboardView.swift */; };
 		102AC5BCA56361DDB495EB03 /* ThemeCloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B50EE1D83429562642B2DCA /* ThemeCloud.swift */; };
 		12B45AEEC84F77C8BF0B4F8F /* BackupViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99597682BE06C6A4C37D1188 /* BackupViews.swift */; };
+		12D54F63CD925880D8258BDD /* SplitSetSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5150F692049D49FBC676E35 /* SplitSetSheet.swift */; };
 		1B91942AA2AD6B61B89A0CA2 /* SignInSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5B7EE513A73A7A19A6F7A07 /* SignInSheet.swift */; };
 		1FCF02B71067FD3EBB3F9DE1 /* ProblemBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D8B8F746C4489B2D9FC26F6 /* ProblemBanner.swift */; };
 		28FD295F2FE845B31C9F936B /* CopyToServerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4460223E3EE434655554208 /* CopyToServerViews.swift */; };
@@ -197,6 +198,7 @@
 		D3382C27760DB4FDDB484054 /* CSVImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CSVImportViews.swift; sourceTree = "<group>"; };
 		D4460223E3EE434655554208 /* CopyToServerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CopyToServerViews.swift; sourceTree = "<group>"; };
 		D477F5ED78FD4EA9DBFD3630 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		D5150F692049D49FBC676E35 /* SplitSetSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitSetSheet.swift; sourceTree = "<group>"; };
 		DBF83CE463D1DA7FB421457A /* WalletWeatherNotifications.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = WalletWeatherNotifications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		DFB26B2201D3541193633A07 /* ChartViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartViews.swift; sourceTree = "<group>"; };
 		DFD2173D8B902D535067E208 /* CloudBackupModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudBackupModel.swift; sourceTree = "<group>"; };
@@ -303,6 +305,7 @@
 				BDE64033EF7589F61FD10A90 /* SearchView.swift */,
 				7A45928D4585BBA4105DD12B /* SettingsPages.swift */,
 				1CB3A8CA4A133C6BA5A01D89 /* SettingsView.swift */,
+				D5150F692049D49FBC676E35 /* SplitSetSheet.swift */,
 				57CA23B0750CAA45E8AC60BD /* StandaloneViews.swift */,
 				145D05F53CFC95EA650B720C /* TabBar.swift */,
 				16E9ED45DC22B1C2B1AFC65C /* TagViews.swift */,
@@ -647,6 +650,7 @@
 				66D0E0D108EE2E5B6E19A390 /* SettingsView.swift in Sources */,
 				5D43EC9BBC6804713C13E386 /* Shortcuts.swift in Sources */,
 				1B91942AA2AD6B61B89A0CA2 /* SignInSheet.swift in Sources */,
+				12D54F63CD925880D8258BDD /* SplitSetSheet.swift in Sources */,
 				2B6E20C2C6B57F2469053035 /* StandaloneViews.swift in Sources */,
 				D13FCDB6E06382F99755241E /* TabBar.swift in Sources */,
 				55BE2153B1D9850CFDFD5234 /* TagViews.swift in Sources */,
@@ -765,7 +769,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.74.0;
+				MARKETING_VERSION = 0.75.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -833,7 +837,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 0.74.0;
+				MARKETING_VERSION = 0.75.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

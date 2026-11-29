@@ -33,3 +33,22 @@ Decisions for [`Plans/split-transactions.md`](../../../Plans/split-transactions.
 5. **Tags on a split transaction:** both count. The transaction's own tags cover the whole amount, and a line's tags add to that line's amount only. Turned down: moving everything onto the lines.
 
 **What it changes:** phase 1 (#400) builds on these answers and has nothing left to wait for.
+
+## 2026-11-29: splitting on the Unmatched list, and matching a split line
+
+**Decided:** 2026-11-29, by Matthew, in phase 2 (#401). **Status:** accepted.
+
+**The questions:** what Split… does to a line on the Unmatched list, and which parts a paid line ends up with when a bank line you split yourself is matched.
+
+**Options considered:**
+- Split… on an Unmatched line: also keeps it as its own line; or leaves it on the list until matched or left.
+- A split bank line matched to a bill's date or a planned line: its own parts win; or always the bill's (scaled) parts.
+
+**The decision:**
+- **Split… keeps the line.** Saving the parts takes the line off the Unmatched list, as "Leave as its own line" does. It can't then be matched from the list; Un-match and Forecast's Split… still work.
+- **Your own parts win.** A bank line you split (from Forecast, so it stays on the list) and then match gives the paid line your parts, which already add up to what the bank paid. One you didn't split gives the paid line the bill's parts scaled to the paid amount (question 4's rule), or a planned line's own parts scaled to it.
+
+**Also built, not asked (the plan already set it):** CSV import's preview splits a row with the same dialog; the parts are sent with the commit by the row's number from 0.
+
+**What it changes:** phase 2 (#401). Undoing a match still brings the bank line back as an ordinary line, without parts you'd split on it.
+

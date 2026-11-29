@@ -287,7 +287,7 @@ def export_user(db: Session, user: User, accounts: list | None = None,
             if t.alert_values:
                 line["alert_values"] = t.alert_values
             if t.join_data:
-                line["join_data"] = {k: v for k, v in t.join_data.items() if k not in ("category_id", "tags")}
+                line["join_data"] = {k: v for k, v in t.join_data.items() if k not in ("category_id", "tags", "splits")}
             # Split lines (#400), only on a line that has them.
             if t.id in txn_splits:
                 line["splits"] = _splits_out(txn_splits[t.id])

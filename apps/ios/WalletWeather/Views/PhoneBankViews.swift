@@ -154,28 +154,46 @@ struct PhoneBankCard: View {
     /// A bank account: which of the phone's accounts it fills, and from when.
     private func accountRow(_ bankAccount: SimpleFIN.Account, link: PhoneBankState.Link?) -> some View {
         let today = LocalDay.today()
+        let names = VStack(alignment: .leading, spacing: 1) {
+            Text(bankAccount.name)
+            if !bankAccount.org.isEmpty { Text(bankAccount.org).font(.caption).foregroundStyle(.secondary) }
+        }
+        let picker = Picker("Your account for \(bankAccount.name)", selection: Binding(
+            get: { link?.account },
+            set: { bank.link(bankAccount.id, to: $0, start: link?.startDate) }
+        )) {
+            Text("Leave out").tag(Int?.none)
+            ForEach(accounts) { Text($0.name).tag(Int?.some($0.id)) }
+        }
+        .labelsHidden()
+        // The account's menu beside its name while it fits, under it at the
+        // largest text sizes, so a name is never broken in two (#411).
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(bankAccount.name)
-                    if !bankAccount.org.isEmpty { Text(bankAccount.org).font(.caption).foregroundStyle(.secondary) }
+            FitsAcross {
+                HStack(alignment: .firstTextBaseline) {
+                    names
+                    Spacer(minLength: 8)
+                    picker.fixedSize()
                 }
-                Spacer(minLength: 8)
-                Picker("Your account for \(bankAccount.name)", selection: Binding(
-                    get: { link?.account },
-                    set: { bank.link(bankAccount.id, to: $0, start: link?.startDate) }
-                )) {
-                    Text("Leave out").tag(Int?.none)
-                    ForEach(accounts) { Text($0.name).tag(Int?.some($0.id)) }
+            } stacked: {
+                VStack(alignment: .leading, spacing: 4) {
+                    names
+                    picker
                 }
-                .labelsHidden()
             }
             if let link {
-                DatePicker("Bring in from", selection: Binding(
+                let date = DatePicker("Bring in from", selection: Binding(
                     get: { link.startDate.date },
                     set: { bank.link(bankAccount.id, to: link.account, start: LocalDay.today(now: $0)) }
                 ), in: today.adding(days: -SimpleFIN.maxDaysPerRequest).date...today.date, displayedComponents: .date)
-                .font(.footnote)
+                FitsAcross {
+                    date.font(.footnote)
+                } stacked: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Bring in from").font(.footnote)
+                        date.labelsHidden().font(.footnote)
+                    }
+                }
             }
         }
         .padding(.vertical, 2)

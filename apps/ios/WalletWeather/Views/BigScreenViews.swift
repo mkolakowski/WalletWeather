@@ -54,36 +54,59 @@ struct ConfirmRow: View {
                 .foregroundStyle(.secondary)
                 .fixedSize()
                 .accessibilityLabel("Paid on, for \(line.description)")
-            HStack(spacing: 8) {
-                Button {
-                    Task { await run(nil) }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "checkmark")
-                        Text("Paid as planned")
-                    }
-                    .lineLimit(1)
-                    .fixedSize()
+            // On one line while it fits; at the largest text sizes the box
+            // for another amount and Paid go underneath, inside the screen (#407).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    paidAsPlanned
+                    Spacer(minLength: 4)
+                    otherAmount
                 }
-                .prominentButton(tint: Palette.good)
-                .controlSize(.large)
-                Spacer(minLength: 4)
-                TextField(amountString(abs(line.plannedAmount.amount)), text: $amount)
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing)
-                    .monospacedDigit()
-                    .padding(.horizontal, 10).padding(.vertical, 7)
-                    .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Radius.row))
-                    .frame(minWidth: 56, maxWidth: 96)
-                    .accessibilityLabel("Different amount for \(line.description)")
-                Button("Paid") { Task { await run(amount) } }
-                    .buttonStyle(.glass)
-                    .disabled(parseAmount(amount) == nil)
-                    .accessibilityLabel("Paid at the amount typed")
+                VStack(alignment: .leading, spacing: 8) {
+                    paidAsPlanned
+                    HStack(spacing: 8) {
+                        Spacer(minLength: 0)
+                        otherAmount
+                    }
+                }
             }
             .disabled(saving)
         }
         .card()
+    }
+
+    private var paidAsPlanned: some View {
+        Button {
+            Task { await run(nil) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark")
+                Text("Paid as planned")
+            }
+            .lineLimit(1)
+            .fixedSize()
+        }
+        .prominentButton(tint: Palette.good)
+        .controlSize(.large)
+    }
+
+    private var otherAmount: some View {
+        HStack(spacing: 8) {
+            TextField(amountString(abs(line.plannedAmount.amount)), text: $amount)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: Radius.row))
+                .frame(minWidth: 56, maxWidth: 96)
+                .accessibilityLabel("Different amount for \(line.description)")
+            Button("Paid") { Task { await run(amount) } }
+                .buttonStyle(.glass)
+                .lineLimit(1)
+                .fixedSize()
+                .disabled(parseAmount(amount) == nil)
+                .accessibilityLabel("Paid at the amount typed")
+        }
     }
 
     private var subtitle: String {

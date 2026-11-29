@@ -70,7 +70,7 @@ Decisions for `Plans/ios-ui-review.md` (#348), the one WalletWeather artifact (#
 **Decided:** 2026-11-29, by Matthew, after the standard run of iOS 0.75.0 (#403). **Status:** accepted.
 
 1. **All eight findings were filed:** B1 #404, B2 #405, B3 #406, B4 #407, B5 #408, I1 #409, I2 #410, I3 #411. Nothing was turned down.
-2. **The five from the split work (#404, #405, #406, #409, #410) are fixed before TestFlight,** in iOS 0.75.1, rather than uploading 0.75.0 as it was and fixing them in the next build. #407, #408 and #411 wait.
+2. **The five from the split work (#404, #405, #406, #409, #410) are fixed before TestFlight,** in iOS 0.75.1, rather than uploading 0.75.0 as it was and fixing them in the next build. #407, #408 and #411 wait. Later the same day Matthew chose to fix #407 and #411 too, in iOS 0.75.2, before the upload; #408 (the audit hang) waits.
 3. **The two split screens say the same thing:** what keeps Save off is shown on both, as a hint (grey) until a line is typed in and as an error (red) after (#404).
 
 **What it changes:** `LineEditor.swift`, `SplitSetSheet.swift`, `PhoneBankViews.swift`, `TagViews.swift` and the Kit's `amountString`, `LineDraft` and `SplitSetDraft`; iOS 0.75.1. The findings, each with today beside the proposal, are on the *UI review 0.75.0* page of the WalletWeather artifact.

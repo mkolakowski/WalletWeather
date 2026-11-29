@@ -91,6 +91,7 @@ private extension Array {
 struct CSVImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     let file: CSVFile
     let startAccount: Int?
     let onImported: () async -> Void
@@ -114,6 +115,32 @@ struct CSVImportSheet: View {
 
     private var host: String { model.connection?.host ?? "" }
 
+    /// How the amounts read. At the largest text sizes its choice wraps under
+    /// the label instead of being cut to "Money ou…negative" (#411).
+    @ViewBuilder
+    private var amountsPicker: some View {
+        let picker = Picker("Amounts", selection: $body_.signs) {
+            ForEach(CSVSigns.allCases) { Text($0.title).tag($0) }
+        }
+        if typeSize.isAccessibilitySize {
+            Menu {
+                picker.pickerStyle(.inline)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Amounts").foregroundStyle(Color.primary)
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(body_.signs.title).multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote)
+                    }
+                    .foregroundStyle(Palette.accent)
+                }
+            }
+            .accessibilityLabel("Amounts, \(body_.signs.title)")
+        } else {
+            picker
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -123,9 +150,7 @@ struct CSVImportSheet: View {
                         ForEach(accounts) { Text($0.name).tag(Optional($0.id)) }
                     }
                     Toggle("First row is column names", isOn: $body_.hasHeader)
-                    Picker("Amounts", selection: $body_.signs) {
-                        ForEach(CSVSigns.allCases) { Text($0.title).tag($0) }
-                    }
+                    amountsPicker
                 }
                 if let problem { Section { Text(problem).foregroundStyle(Palette.bad) } }
                 if loading && preview == nil {

@@ -153,6 +153,101 @@
     return (tags || []).slice().sort((a, b) => cmpStr(a.name.toLowerCase(), b.name.toLowerCase()));
   }
 
+  // ---------- Split lines (#400) ----------
+
+  // A line's or a bill's split lines, as every function takes and answers
+  // them: [{category_id, category_name, category_color, amount, note,
+  // tags}]. A row carries `splits` only when it has lines, so rows that
+  // aren't split keep the shape the answer key holds.
+  function splitRows(lines) {
+    return (lines || []).map((ln) => ({
+      category_id: ln.category_id == null ? null : ln.category_id,
+      category_name: ln.category_name == null ? null : ln.category_name,
+      category_color: ln.category_color == null ? null : ln.category_color,
+      amount: ln.amount,
+      note: ln.note == null ? null : ln.note,
+      tags: sortTags(ln.tags),
+    }));
+  }
+
+  function hasSplits(t) {
+    return Array.isArray(t.splits) && t.splits.length > 0;
+  }
+
+  // x in whole cents, rounded half away from zero (app/splits.py _cents).
+  function cents(x) {
+    const c = Math.abs(x) * 100;
+    let whole = Math.floor(c);
+    if (c - whole >= 0.5) whole += 1;
+    return x < 0 ? -whole : whole;
+  }
+
+  // Whole-cent amounts scaled to add up to `total`, each keeping its share
+  // rounded half away from zero, the rest on the largest (the first of
+  // equals): app/splits.py's _share_cents, on integers so both agree.
+  function shareCents(amounts, total) {
+    let base = 0;
+    for (const a of amounts) base += a;
+    if (base === total) return amounts.slice();
+    const out = amounts.map((a) => {
+      if (base === 0) return 0;
+      const num = a * total;
+      const n = Math.abs(num), d = Math.abs(base);
+      const r = n % d;
+      let q = (n - r) / d;
+      if (2 * r >= d) q += 1;
+      return (num >= 0) === (base > 0) ? q : -q;
+    });
+    let largest = 0;
+    amounts.forEach((a, i) => { if (Math.abs(a) > Math.abs(amounts[largest])) largest = i; });
+    let sum = 0;
+    for (const v of out) sum += v;
+    out[largest] += total - sum;
+    return out;
+  }
+
+  // Each line's part of `total` (a row's planned or actual amount): the
+  // lines' own amounts when they add up to it to the cent, else scaled.
+  function splitShares(lines, total) {
+    if (total == null) return lines.map(() => null);
+    const amounts = lines.map((ln) => ln.amount);
+    if (cents(pySum(amounts)) === cents(total)) return amounts;
+    return shareCents(amounts.map(cents), cents(total)).map((c) => c / 100);
+  }
+
+  // A forecast row as the pieces totals count (app/splits.py row_pieces):
+  // one per split line, with the line's category, the row's tags plus the
+  // line's own, and the line's share of the planned and actual amounts. A
+  // row that isn't split is one piece, itself.
+  function rowPieces(row) {
+    if (!hasSplits(row)) {
+      return [{ category: row.category, category_id: row.category_id, tags: row.tags || [],
+        forecast_amount: row.forecast_amount, actual_amount: row.actual_amount }];
+    }
+    const f = splitShares(row.splits, row.forecast_amount);
+    const a = splitShares(row.splits, row.actual_amount);
+    const own = row.tags || [];
+    return row.splits.map((ln, i) => {
+      const seen = new Set(own.map((t) => t.id));
+      return {
+        category: ln.category_name, category_id: ln.category_id,
+        tags: own.concat((ln.tags || []).filter((t) => !seen.has(t.id))),
+        forecast_amount: f[i], actual_amount: a[i],
+      };
+    });
+  }
+
+  // A bill's split lines scaled to what was paid (open question 4, decided
+  // 2026-11-28): `input` {amounts: [the lines' amounts], total}; the
+  // amounts back, each keeping its share rounded to the cent, any odd cent
+  // on the largest. The server does it in exact decimals (app/splits.py
+  // scale); for whole-cent amounts the two agree.
+  function scaleSplits(input) {
+    const amounts = input.amounts || [];
+    if (!amounts.length) return [];
+    return shareCents(amounts.map(cents), cents(input.total)).map((c) => c / 100);
+  }
+
   // ---------- Repeating items ----------
 
   // forecast._occurrences: [{day, amount, description}] for a repeating item
@@ -278,6 +373,7 @@
         bank_unmatched: Boolean((truthy(t.has_bank_ref) || truthy(t.has_mail_ref)) && t.bank_match == null
           && !truthy(t.bank_left) && t.recurring_id == null && t.transfer_id == null && truthy(t.is_actual)),
         tags: sortTags(t.tags),
+        splits: hasSplits(t) ? splitRows(t.splits) : null,
       });
     }
 
@@ -307,6 +403,7 @@
           match_source: null,
           bank_unmatched: false,
           tags: sortTags(rec.tags),
+          splits: hasSplits(rec) ? splitRows(rec.splits) : null,
         });
       }
     }
@@ -355,7 +452,7 @@
     const rows = events.map((ev, i) => {
       const f = ev.forecast_amount;
       const a = ev.actual_amount;
-      return {
+      const row = {
         forecast_date: ev.forecast_date,
         actual_date: ev.actual_date,
         description: ev.description,
@@ -377,6 +474,8 @@
         bank_unmatched: ev.bank_unmatched,
         tags: ev.tags,
       };
+      if (ev.splits) row.splits = ev.splits;
+      return row;
     });
 
     return {
@@ -581,16 +680,23 @@
       for (const r of rows) {
         // Transfer legs move money between accounts: not spending or income.
         if (r.transfer_id != null) continue;
-        const cat = truthy(r.category) ? r.category : UNCAT;
         const f = r.forecast_amount;
         const a = r.actual_amount;
+        // A split line spends in each line's category (#400).
+        const pieces = rowPieces(r);
         if (f != null) {
           if (f > 0) fIncome += f;
-          else if (f < 0) { fSpend += f; bucket(cat).spending_forecast += -f; }
+          else if (f < 0) {
+            fSpend += f;
+            for (const p of pieces) bucket(truthy(p.category) ? p.category : UNCAT).spending_forecast += -p.forecast_amount;
+          }
         }
         if (a != null) {
           if (a > 0) aIncome += a;
-          else if (a < 0) { aSpend += a; bucket(cat).spending_actual += -a; }
+          else if (a < 0) {
+            aSpend += a;
+            for (const p of pieces) bucket(truthy(p.category) ? p.category : UNCAT).spending_actual += -p.actual_amount;
+          }
         }
       }
       const cats = [];
@@ -691,7 +797,7 @@
       recurring: rec, today: today,
       skipped: skips.filter((d) => d >= today), paid: paid.filter((d) => d >= today),
     });
-    return {
+    const out = {
       id: rec.id,
       description: rec.description,
       amount: amount,
@@ -721,6 +827,8 @@
       next_date: nexts.length ? nexts[0] : null,
       next_dates: nexts,
     };
+    if (hasSplits(rec)) out.splits = splitRows(rec.splits);
+    return out;
   }
 
   // Every account's items with their dates looked up, [{account, rec, item}].
@@ -822,6 +930,30 @@
     };
   }
 
+  // searchRow plus the line's split lines, when it has them (#400).
+  function withSplits(row, t) {
+    if (hasSplits(t)) row.splits = splitRows(t.splits);
+    return row;
+  }
+
+  // A line's categories: its own, or its split lines' (#400).
+  function lineCategoryIds(t) {
+    if (!hasSplits(t)) return t.category_id == null ? [] : [t.category_id];
+    const out = [];
+    for (const ln of t.splits) if (ln.category_id != null && out.indexOf(ln.category_id) < 0) out.push(ln.category_id);
+    return out;
+  }
+
+  // A line's tag ids: its own and its split lines' (#400).
+  function lineTagIds(t) {
+    const out = [];
+    for (const tag of t.tags || []) if (out.indexOf(tag.id) < 0) out.push(tag.id);
+    if (hasSplits(t)) {
+      for (const ln of t.splits) for (const tag of ln.tags || []) if (out.indexOf(tag.id) < 0) out.push(tag.id);
+    }
+    return out;
+  }
+
   // /api/transactions/search. `input`:
   //   q, account_id, category_id, tag_id, date_from, date_to, min_amount,
   //   max_amount, kind ("income", "spending", "transfers" or null),
@@ -842,8 +974,8 @@
     const found = (input.transactions || []).filter((t) => {
       if (!Object.prototype.hasOwnProperty.call(names, t.account_id)) return false;
       if (has(input.account_id) && t.account_id !== input.account_id) return false;
-      if (has(input.category_id) && t.category_id !== input.category_id) return false;
-      if (has(input.tag_id) && !(t.tags || []).some((tag) => tag.id === input.tag_id)) return false;
+      if (has(input.category_id) && lineCategoryIds(t).indexOf(input.category_id) < 0) return false;
+      if (has(input.tag_id) && lineTagIds(t).indexOf(input.tag_id) < 0) return false;
       if (has(input.date_from) && !((t.actual_date != null && t.actual_date >= input.date_from)
         || (t.forecast_date != null && t.forecast_date >= input.date_from))) return false;
       if (has(input.date_to) && !((t.actual_date != null && t.actual_date <= input.date_to)
@@ -865,7 +997,7 @@
     const page = found.slice(from, from + Math.min(Math.max(1, limit), 1000)).map((t) => {
       const row = searchRow(t, names);
       row.tags = sortTags(t.tags);
-      return row;
+      return withSplits(row, t);
     });
     return { total: found.length, results: page, limit: limit, offset: offset };
   }
@@ -904,7 +1036,7 @@
       const row = searchRow(t, names);
       // Plus the day it's on: paid, or else planned.
       row.date = t.actual_date != null ? t.actual_date : t.forecast_date != null ? t.forecast_date : null;
-      return row;
+      return withSplits(row, t);
     });
 
     // Bills and income: those still running first, then the ended ones.
@@ -921,8 +1053,9 @@
     const catCounts = {}, tagCounts = {};
     for (const t of txns) {
       if (!Object.prototype.hasOwnProperty.call(names, t.account_id)) continue;
-      if (t.category_id != null) catCounts[t.category_id] = (catCounts[t.category_id] || 0) + 1;
-      for (const tag of t.tags || []) tagCounts[tag.id] = (tagCounts[tag.id] || 0) + 1;
+      // A split line counts once for each category and tag its lines carry (#400).
+      for (const id of lineCategoryIds(t)) catCounts[id] = (catCounts[id] || 0) + 1;
+      for (const id of lineTagIds(t)) tagCounts[id] = (tagCounts[id] || 0) + 1;
     }
     const counted = (rows, counts) => (rows || []).filter((r) => hit(r.name)).map((r) => ({
       id: r.id, name: r.name, color: r.color == null ? null : r.color, transaction_count: counts[r.id] || 0,
@@ -1809,6 +1942,7 @@
     bankCandidates: bankCandidates,
     bankNear: bankNear,
     bankCatchUp: bankCatchUp,
+    scaleSplits: scaleSplits,
   };
 
   // What the hosts call: a function name and a JSON string in, a JSON
@@ -1819,7 +1953,7 @@
   }
 
   root.WalletWeatherCore = {
-    version: "0.5.1",
+    version: "0.6.0",
     run: run,
     forecast: forecast,
     actualBalanceAsOf: actualBalanceAsOf,
@@ -1838,6 +1972,8 @@
     bankCandidates: bankCandidates,
     bankNear: bankNear,
     bankCatchUp: bankCatchUp,
+    scaleSplits: scaleSplits,
+    _rowPieces: rowPieces,
     // For the tests: the date and rounding helpers.
     _dayNumber: dayNumber,
     _isoOf: isoOf,

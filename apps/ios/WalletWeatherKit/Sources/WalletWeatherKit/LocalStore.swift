@@ -82,6 +82,9 @@ enum LocalModels {
     /// to a server keeps it (#236).
     var matchText: String?
     var added: Date = Date.now
+    /// Its split lines (#400), as JSON (`LocalServer.StoredSplit`), or nil.
+    /// One field on the bill, so it syncs through iCloud with the bill.
+    var splitsJSON: String?
 
     init(accountID: Int) {
         id = LocalModels.newID()
@@ -130,6 +133,8 @@ enum LocalModels {
     var bankLeft: Bool = false
     /// The bank's own text for a line that paid a bill.
     var bankText: String?
+    /// Its split lines (#400), as JSON (`LocalServer.StoredSplit`), or nil.
+    var splitsJSON: String?
 
     init(accountID: Int) {
         id = LocalModels.newID()

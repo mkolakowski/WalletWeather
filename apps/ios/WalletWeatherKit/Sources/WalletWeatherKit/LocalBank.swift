@@ -136,6 +136,7 @@ extension LocalServer {
         t.forecastAmount = rec.amount
         t.notes = rec.notes
         t.bankText = raw
+        try copyBillSplits(rec, to: t)   // (#400)
         context.insert(t)
         try setTags(try billTagIDs(rec.id, context), line: t.id, context)
         return t

@@ -594,7 +594,7 @@ struct ChosenAccountPane: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.description).lineLimit(2)
-                        Text([line.plannedDate?.short, line.category].compactMap { $0 }.joined(separator: " · "))
+                        Text([line.plannedDate?.short, line.categoryText].compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 8)

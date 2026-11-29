@@ -795,7 +795,7 @@ struct LineCard: View {
             FitsAcross {
                 HStack(spacing: 6) {
                     Text(dates).font(.subheadline).foregroundStyle(.secondary)
-                    if let category = line.category {
+                    if let category = line.categoryText {
                         Text("·").foregroundStyle(.tertiary)
                         Text(category).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                     }
@@ -804,7 +804,7 @@ struct LineCard: View {
             } stacked: {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(dates).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    if let category = line.category {
+                    if let category = line.categoryText {
                         Text(category).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     if line.isTransfer || line.bankUnmatched == true { HStack(spacing: 6) { marks } }
@@ -931,7 +931,7 @@ struct LineTableRow: View {
                     if line.bankUnmatched == true { UnmatchedPill() }
                 }
                 HStack(spacing: 4) {
-                    Text(line.category ?? " ").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(line.categoryText ?? " ").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     TagChips(tags: line.tags ?? [])
                 }
             }
@@ -960,7 +960,7 @@ struct LineTableRow: View {
     private var accessibilityText: String {
         var parts = [line.description, line.plannedDate?.short ?? "", line.amount.formatted,
                      line.isPaid ? "paid" : "not paid", "balance \(line.actualBalance.formatted)"]
-        if let category = line.category { parts.insert(category, at: 1) }
+        if let category = line.categoryText { parts.insert(category, at: 1) }
         return parts.joined(separator: ", ")
     }
 

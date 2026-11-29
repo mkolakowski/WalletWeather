@@ -366,7 +366,7 @@ struct SearchHitRow: View {
     var body: some View {
         let line = hit.line
         let detail = [hit.accountName, line.plannedDate.map { ($0 == line.actualDate || !line.isPaid) ? $0.short : "paid \(line.actualDate?.short ?? "")" },
-                      hit.categoryName].compactMap { $0 }.joined(separator: " · ")
+                      hit.categoryText].compactMap { $0 }.joined(separator: " · ")
         let amount = Text(hit.amount.formatted).font(.body.monospacedDigit())
             .foregroundStyle(hit.amount.isNegative ? Palette.bad : Palette.good)
             .wholeFigure()

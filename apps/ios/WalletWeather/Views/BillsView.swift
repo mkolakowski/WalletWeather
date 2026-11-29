@@ -401,7 +401,7 @@ struct BillCard: View {
                 }
             }
             Text(item.howOften).font(.subheadline).foregroundStyle(.secondary)
-            let detail = [showAccount ? item.accountName : nil, item.categoryName].compactMap { $0 }
+            let detail = [showAccount ? item.accountName : nil, item.categoryText].compactMap { $0 }
             FitsAcross {
                 HStack(spacing: 6) {
                     Text(nextText).font(.subheadline.weight(.medium))
@@ -810,9 +810,14 @@ struct BillEditor: View {
             }
         }
         Section {
-            Picker("Category", selection: $open.draft.categoryId) {
-                Text("None").tag(Int?.none)
-                ForEach(categoryChoices) { Text($0.name).tag(Optional($0.id)) }
+            if let split = open.item?.categoryText, open.item?.splits?.isEmpty == false {
+                // A split bill (#400): its lines are changed on the web for now.
+                LabeledContent("Category", value: split)
+            } else {
+                Picker("Category", selection: $open.draft.categoryId) {
+                    Text("None").tag(Int?.none)
+                    ForEach(categoryChoices) { Text($0.name).tag(Optional($0.id)) }
+                }
             }
             TextField("Notes", text: $open.draft.notes, axis: .vertical).lineLimit(1...4)
             TagsRow(selected: $open.draft.tagIds)
@@ -855,7 +860,7 @@ struct BillEditor: View {
             if let next = item.nextDate { LabeledContent("Next", value: next.short) }
             if let end = item.endDate { LabeledContent(item.expired ? "Ended" : "Ends", value: end.short) }
             LabeledContent("Account", value: item.accountName)
-            LabeledContent("Category", value: item.categoryName ?? "None")
+            LabeledContent("Category", value: item.categoryText ?? "None")
             if let tags = item.tags, !tags.isEmpty { LabeledContent("Tags") { TagChips(tags: tags) } }
             if let notes = item.notes, !notes.isEmpty { LabeledContent("Notes", value: notes) }
         } footer: {

@@ -21,7 +21,7 @@ from cryptography.fernet import Fernet
 # already-up-to-date database (use `ADD COLUMN IF NOT EXISTS`,
 # `ON CONFLICT DO NOTHING`, etc).
 # -----------------------------------------------------------------------------
-SCHEMA_VERSION = "43"
+SCHEMA_VERSION = "44"
 
 # --- SCHEMA CHANGELOG ---------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -32,6 +32,11 @@ SCHEMA_VERSION = "43"
 # When you bump SCHEMA_VERSION, add the matching line here. Do not rewrite
 # history — only append new entries.
 #
+# v44 (2026-11-28, claude+mkolakowski): split transactions (#400). New
+#     tables transaction_splits and recurring_splits (a line's or a bill's
+#     split lines: category, amount and note, the last two encrypted, and
+#     their order), with transaction_split_tags and recurring_split_tags
+#     (each split line's own tags). Rows go with their transaction or bill.
 # v43 (2026-11-28, claude+mkolakowski): calendar links (#397). New table
 #     calendar_feeds: a person's secret .ics links for their bills and
 #     income (only the SHA-256 of each is kept), each with its name, the
@@ -748,6 +753,73 @@ class RecurringTag(Base):
                     primary_key=True)
 
 
+class TransactionSplit(Base):
+    """One split line of a transaction (#400, decided 2026-11-28): part of
+    the transaction's amount in a category of its own, with a note and its
+    own tags. A transaction with split lines has no category of its own,
+    and its lines add up to its amount exactly. Totals by category or tag
+    read the lines in place of the transaction."""
+    __tablename__ = "transaction_splits"
+    id = Column(Integer, primary_key=True)
+    transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="CASCADE"),
+                            nullable=False, index=True)
+    category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
+    amount_enc = Column(LargeBinary, nullable=False)  # signed, like the transaction's
+    note_enc = Column(LargeBinary, nullable=True)
+    position = Column(Integer, nullable=False, default=0)
+
+    category = relationship("Category")
+
+    @property
+    def amount(self) -> Decimal:
+        return decrypt_decimal(self.amount_enc)
+
+    @amount.setter
+    def amount(self, v):
+        self.amount_enc = encrypt_decimal(v)
+
+    @property
+    def note(self) -> str | None:
+        return decrypt_str(self.note_enc) if self.note_enc else None
+
+    @note.setter
+    def note(self, v: str | None):
+        self.note_enc = encrypt_str(v) if v else None
+
+
+class TransactionSplitTag(Base):
+    """A split line's own tags (#400): they count for that line's amount
+    only, while the transaction's tags cover its whole amount."""
+    __tablename__ = "transaction_split_tags"
+    split_id = Column(Integer, ForeignKey("transaction_splits.id", ondelete="CASCADE"), primary_key=True)
+    tag_id = Column(Integer, ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True)
+
+
+class RecurringSplit(Base):
+    """One split line of a bill or income (#400). Each date it falls on
+    shows them, and a paid date gets a copy, scaled to what was paid."""
+    __tablename__ = "recurring_splits"
+    id = Column(Integer, primary_key=True)
+    recurring_id = Column(Integer, ForeignKey("recurring_transactions.id", ondelete="CASCADE"),
+                          nullable=False, index=True)
+    category_id = Column(Integer, ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
+    amount_enc = Column(LargeBinary, nullable=False)
+    note_enc = Column(LargeBinary, nullable=True)
+    position = Column(Integer, nullable=False, default=0)
+
+    category = relationship("Category")
+
+    amount = TransactionSplit.amount
+    note = TransactionSplit.note
+
+
+class RecurringSplitTag(Base):
+    """A bill's split line's own tags (#400)."""
+    __tablename__ = "recurring_split_tags"
+    split_id = Column(Integer, ForeignKey("recurring_splits.id", ondelete="CASCADE"), primary_key=True)
+    tag_id = Column(Integer, ForeignKey("tags.id", ondelete="CASCADE"), primary_key=True)
+
+
 class TagRule(Base):
     """Auto-tagging rule. When a transaction's description contains
     `description_pattern` (case-insensitive substring) and — if
@@ -1244,6 +1316,9 @@ def init_db():
     from sqlalchemy import text
     Base.metadata.create_all(engine)
     migrations = [
+        # v43 → v44: split lines (#400): transaction_splits, recurring_splits
+        # and their tag links. (Created by Base.metadata.create_all above —
+        # boundary marker only.)
         # v42 → v43: calendar_feeds (#397)
         # (Created by Base.metadata.create_all above — boundary marker only.)
         # v41 → v42: how far ahead "Needs attention" looks (#396)

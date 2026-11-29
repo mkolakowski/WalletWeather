@@ -49,6 +49,16 @@ extension LocalServer {
         let accountIndex = Dictionary(accounts.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         let transferIndex = Dictionary(transfers.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
         func null(_ value: Any?) -> Any { value ?? NSNull() }
+        // Split lines (#400) as backup.py's _splits_out writes them: by
+        // category and tag name, only on an item that has them.
+        func splitsOut(_ json: String?) -> [[String: Any]]? {
+            let lines = LocalServer.storedSplits(json)
+            guard !lines.isEmpty else { return nil }
+            return lines.map { ln in
+                ["category_name": null(ln.categoryID.flatMap { categoryName[$0] }), "amount": ln.amount,
+                 "note": null(ln.note), "tags": ln.tagIDs.compactMap { tagName[$0] }.sorted()]
+            }
+        }
 
         let accountsOut: [[String: Any]] = accounts.map { account in
             [
@@ -57,14 +67,16 @@ extension LocalServer {
                 "starting_date": account.startingDate,
                 "created_at": Self.isoTime(account.added),
                 "recurring": recs.filter { $0.accountID == account.id }.map { r in
-                    [
+                    var bill: [String: Any] = [
                         "description": r.name, "amount": r.amount, "frequency": r.frequency,
                         "day_of_month": null(r.dayOfMonth), "anchor_date": null(r.anchorDate), "end_date": null(r.endDate),
                         "active": r.active, "category_name": null(r.categoryID.flatMap { categoryName[$0] }),
                         "notes": null(r.notes), "tags": (billTags[r.id] ?? []).sorted(), "match_days": r.matchDays,
                         "match_percent": r.matchPercent, "match_text": null(r.matchText),
                         "skipped_dates": skips.filter { $0.recurringID == r.id }.map(\.date).sorted(),
-                    ] as [String: Any]
+                    ]
+                    if let splits = splitsOut(r.splitsJSON) { bill["splits"] = splits }
+                    return bill
                 },
                 "transactions": lines.filter { $0.accountID == account.id }.map { t in
                     var line: [String: Any] = [
@@ -76,6 +88,7 @@ extension LocalServer {
                         "bank_match": null(t.bankMatch), "bank_text": null(t.bankText), "bank_left": t.bankLeft,
                     ]
                     if let tid = t.transferID, let index = transferIndex[tid] { line["transfer"] = index }
+                    if let splits = splitsOut(t.splitsJSON) { line["splits"] = splits }
                     return line
                 },
             ]
@@ -181,6 +194,25 @@ extension LocalServer {
             rule.added = next()
             context.insert(rule)
         }
+        // Split lines (#400), as backup.py's _splits_in reads them: lines that
+        // aren't two to fifty objects adding up to the amount are left out.
+        func splitsIn(_ value: Any?, total: Double) throws -> String? {
+            guard let items = value as? [Any], (2...LocalServer.splitLinesMax).contains(items.count) else { return nil }
+            var lines: [LocalServer.StoredSplit] = []
+            for item in items {
+                guard let ln = item as? [String: Any] else { return nil }
+                var tagIDs: [Int] = []
+                for name in ln["tags"] as? [Any] ?? [] {
+                    if let id = tagID(name), !tagIDs.contains(id) { tagIDs.append(id) }
+                }
+                lines.append(LocalServer.StoredSplit(categoryID: categoryID(ln["category_name"]),
+                                                     amount: try Self.amount(ln["amount"] ?? 0),
+                                                     note: Self.text(ln["note"], 256).nilIfEmpty, tagIDs: tagIDs))
+            }
+            guard !lines.contains(where: { LocalServer.cents($0.amount) == 0 }),
+                  lines.reduce(0, { $0 + LocalServer.cents($1.amount) }) == LocalServer.cents(total) else { return nil }
+            return LocalServer.splitsJSON(lines)
+        }
         func link(_ names: Any?, line: Int? = nil, bill: Int? = nil) {
             var done = Set<Int>()
             for name in names as? [Any] ?? [] {
@@ -220,6 +252,8 @@ extension LocalServer {
                 rec.matchDays = BackupFile.int(r["match_days"]).flatMap { (0...31).contains($0) ? $0 : nil } ?? 5
                 rec.matchPercent = BackupFile.int(r["match_percent"]).flatMap { (0...100).contains($0) ? $0 : nil } ?? 10
                 rec.matchText = Self.text(r["match_text"], 120).nilIfEmpty
+                rec.splitsJSON = try splitsIn(r["splits"], total: rec.amount)
+                if rec.splitsJSON != nil { rec.categoryID = nil }
                 rec.added = next()
                 context.insert(rec)
                 var skipped = Set<String>()
@@ -253,6 +287,8 @@ extension LocalServer {
                     }
                     line.bankLeft = t["bank_left"] as? Bool == true
                 }
+                line.splitsJSON = try splitsIn(t["splits"], total: line.amount)
+                if line.splitsJSON != nil { line.categoryID = nil }
                 line.added = next()
                 context.insert(line)
                 link(t["tags"], line: line.id)

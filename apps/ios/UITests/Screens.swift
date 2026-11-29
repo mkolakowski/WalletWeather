@@ -91,6 +91,9 @@ extension Screen {
         Screen("forecast-drop", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_DROP": "csv"], shows: "Drop to import", scrolls: false,
                expected: ["text-overlap": "The drop highlight is a frosted sheet over the whole page, by design, so every label under it sits \"under\" it (#392)."]),
         Screen("line-editor", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_OPEN_LINE": "Rent"], shows: "Planned amount"),
+        // The editor's Split section, just started (#400): two lines, the whole amount on the first.
+        Screen("line-editor-split", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_OPEN_LINE": "Rent"], shows: "Every cent is placed.",
+               steps: [.scrollTo("Split across categories"), .tap("Split across categories")]),
         Screen("line-editor-save-failed", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_OPEN_LINE": "Rent", "WW_DEBUG_FAIL_SAVE": "offline"], shows: "You're offline", scrolls: false),
         Screen("add-transaction", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_ADD_NAME": "Gr"], shows: "Add to Checking"),
 

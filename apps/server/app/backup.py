@@ -25,6 +25,7 @@ from .db import (
     MailConnection, MailSender, MailAlertKind, encrypt_str, decrypt_str,
 )
 from . import bank_keys, plaid, simplefin, teller
+from . import splits as splitting
 
 # 4 (#117): tags, tag rules, and each recurring item's and transaction's tag
 # names. 5 (#236): transfers, so moving between a server and the iPhone (or a
@@ -187,6 +188,34 @@ def _tag_names(db: Session, link, key: str, ids: list[int]) -> dict[int, list[st
     return out
 
 
+def _splits_out(lines: list[dict]) -> list[dict]:
+    """Split lines (#400) as a backup holds them: by category and tag name,
+    like the line itself."""
+    return [{"category_name": ln["category_name"], "amount": ln["amount"], "note": ln["note"],
+             "tags": [t["name"] for t in ln["tags"]]} for ln in lines]
+
+
+def _splits_in(db: Session, kind: str, item, data, cat_by_name: dict, get_tag) -> None:
+    """Restore an item's split lines (#400). Lines that don't add up to the
+    item's amount, or aren't a list of two to SPLIT_LINES_MAX, are left out
+    and the item stays as it was. Needs item.id."""
+    if not isinstance(data, list) or not 2 <= len(data) <= splitting.SPLIT_LINES_MAX:
+        return
+    rows = []
+    for ln in data:
+        if not isinstance(ln, dict):
+            return
+        cat = cat_by_name.get(ln.get("category_name")) if isinstance(ln.get("category_name"), str) else None
+        names = ln.get("tags") if isinstance(ln.get("tags"), list) else []
+        tags = {tg.id: tg for tg in (get_tag(n) for n in names if isinstance(n, str)) if tg}
+        rows.append((cat.id if cat else None, _amount(ln.get("amount", 0)),
+                     _text(ln.get("note"), 256) or None, list(tags)))
+    if any(r[1] == 0 for r in rows) or sum(r[1] for r in rows) != item.amount:
+        return
+    splitting._replace(db, kind, item.id, rows)
+    item.category_id = None
+
+
 def export_user(db: Session, user: User, accounts: list | None = None,
                 include_bank: bool = False) -> dict:
     """Return a JSON-serializable dict containing the given accounts plus the user's
@@ -226,6 +255,8 @@ def export_user(db: Session, user: User, accounts: list | None = None,
     for acc in accounts:
         rec_tags = _tag_names(db, RecurringTag, "recurring_id", [r.id for r in acc.recurring])
         txn_tags = _tag_names(db, TransactionTag, "transaction_id", [t.id for t in acc.transactions])
+        txn_splits = splitting.lines_of(db, "transaction", [t.id for t in acc.transactions])
+        rec_splits = splitting.lines_of(db, "recurring", [r.id for r in acc.recurring])
         lines = []
         for t in acc.transactions:
             line = {
@@ -257,6 +288,9 @@ def export_user(db: Session, user: User, accounts: list | None = None,
                 line["alert_values"] = t.alert_values
             if t.join_data:
                 line["join_data"] = {k: v for k, v in t.join_data.items() if k not in ("category_id", "tags")}
+            # Split lines (#400), only on a line that has them.
+            if t.id in txn_splits:
+                line["splits"] = _splits_out(txn_splits[t.id])
             if t.transfer_id is not None:
                 legs.setdefault(t.transfer_id, []).append((len(accounts_out), line))
             lines.append(line)
@@ -294,6 +328,9 @@ def export_user(db: Session, user: User, accounts: list | None = None,
             ],
             "transactions": lines,
         })
+        for r, r_out in zip(acc.recurring, accounts_out[-1]["recurring"]):
+            if r.id in rec_splits:   # (#400) only on a bill that has them
+                r_out["splits"] = _splits_out(rec_splits[r.id])
         # How its email alerts and bank rows are joined (#210), when changed
         # from 7 days and 30%, so other backups keep their shape.
         if (acc.alert_join_days, acc.alert_join_percent) != (7, 30):
@@ -840,6 +877,7 @@ def import_user(db: Session, user: User, payload: dict, mode: str = "merge",
                 db.add(RecurringSkip(recurring_id=rec.id, skip_date=sd))
             for tag in {tg.id: tg for tg in (get_tag(n) for n in r_data.get("tags") or []) if tg}.values():
                 db.add(RecurringTag(recurring_id=rec.id, tag_id=tag.id))
+            _splits_in(db, "recurring", rec, r_data.get("splits"), cat_by_name, get_tag)
             rec_by_desc[rec.description] = rec
             counts["recurring"] += 1
 
@@ -887,6 +925,9 @@ def import_user(db: Session, user: User, payload: dict, mode: str = "merge",
                 db.flush()   # need t.id for the links
                 for tag in t_tags.values():
                     db.add(TransactionTag(transaction_id=t.id, tag_id=tag.id))
+            if t_data.get("splits"):
+                db.flush()
+                _splits_in(db, "transaction", t, t_data.get("splits"), cat_by_name, get_tag)
 
     counts["transfers"] = _import_transfers(db, user, payload.get("transfers"), acc_by_index, legs_by_transfer)
     counts["bank_keys"] = _import_bank_keys(db, user, payload, mode)

@@ -69,9 +69,13 @@ same commit (or session) that introduces it.
 
 ## [Unreleased]
 
-App version: **1.104.0** · Web version: **1.125.0** · Schema version: **43** · iOS version: **0.73.18**
+App version: **1.105.0** · Web version: **1.126.0** · Schema version: **44** · iOS version: **0.74.0**
 
 ### Added
+
+- **Split transactions.** A line can now be split across categories: a $120 grocery run can be $90 in Groceries and $30 in Household. On the web, open a line on Forecast and choose **Split…**. A dialog shows a row for each part, with its category, amount, an optional note and its own tags. It shows what's left to place, **Rest** gives a part whatever is left, and Save only works once every cent is placed. A split line shows **Split (n)** where its category would be. Hover over it to see the parts. **Remove the split** asks which category the whole amount goes in. Reports, budgets, the Dashboard's spending chart, transaction search and the counts beside each category and tag all count each part in its own category. Tags on the line cover the whole amount, and a part's tags cover just that part. The line's balance, dates and bank match don't change. Transfers can't be split. (#400)
+- **Split bills and income.** In Bills & income, open a bill and choose **Split…** to split it the same way. Each date it falls on shows the split. When a date is marked paid at a different amount, by hand or by bank sync, the parts are scaled to match. Each part keeps its share, and any odd cent goes to the largest part: $60 + $40 paid at $110 becomes $66 + $44. (#400)
+- **On the iPhone**, a line's editor has a **Split** section under Category: "Split across categories" starts one, each part has its category, amount, note and tags, "Add a line" adds a part, **Rest** gives a part what's left, and the footer says what's left to place. Forecast, search and Bills & income show "Split (n)". This works against a server and in a household kept on the iPhone alone, and the iPhone's backups and Copy to server carry the parts. Splitting a bill is on the web for now. (#400)
 
 - The Dashboard has a **Needs attention** list above "Rest of this month". It shows what needs doing across your accounts: an account the forecast takes below zero (and the day it happens), bills past their date that aren't marked paid, bills and income due soon, and categories over their budget this month. Each line has a link to the account's Forecast or to Budgets. Five lines show at first, with "Show more" for the rest. The list is hidden when there's nothing, and a line goes away once it's dealt with. "Past due" looks back 30 days. (#396)
 - Settings → Sharing → **Calendar links**: make a secret link your calendar app subscribes to (Apple Calendar, Google Calendar, Outlook), and your bills and income show on the days they fall. When you make each link you choose which accounts it carries, how far ahead it reaches (30 days, 90 days or a year, plus the last 30 days), whether events show amounts (off to start), and whether dates already marked paid stay, shown as "✓ Paid", or leave the calendar. The link is shown once. The list says how each link was set up and when a calendar app last fetched it, and Revoke stops it. (#397)
@@ -83,6 +87,7 @@ App version: **1.104.0** · Web version: **1.125.0** · Schema version: **43** �
 
 ### Database
 
+- Schema 44 adds the `transaction_splits` and `recurring_splits` tables, the parts of a split line or bill (category, amount and note, the last two encrypted), and `transaction_split_tags` and `recurring_split_tags` for each part's tags. They're added by themselves when the server starts. Backups carry the parts only on split lines and bills, so backups from earlier versions still restore, and an earlier version restoring a newer backup keeps each split line whole, without a category. (#400)
 - Schema 43 adds the `calendar_feeds` table: one row per calendar link, holding only its fingerprint, its name and the choices it was made with. A person's rows are deleted with them. (#397)
 - Schema 42 adds `users.attention_days`, the choice above. Until you change it, it's empty and reads as 7 days. (#396)
 

@@ -116,6 +116,14 @@ public struct ForecastLine: Sendable, Codable, Equatable, Identifiable {
     /// A bank line that paid no planned line yet: on the Unmatched list
     /// (#239); nil from an answer without it.
     public var bankUnmatched: Bool?
+    /// Its split lines (#400), each part of the amount in a category of its
+    /// own; nil (or empty) for a line that isn't split.
+    public var splits: [SplitLine]?
+
+    /// Split across categories (#400): it then has no category of its own.
+    public var isSplit: Bool { !(splits ?? []).isEmpty }
+    /// What a row shows for its category: "Split (n)" for a split line.
+    public var categoryText: String? { isSplit ? "Split (\(splits?.count ?? 0))" : category }
 
     /// Steady across reloads: the transaction, or the repeating item and
     /// its date. Marking a projected line paid saves it as a transaction,
@@ -204,6 +212,29 @@ public struct ForecastSummary: Sendable, Equatable {
     }
 }
 
+/// One split line (#400, decided 2026-11-28): part of a line's (or a
+/// bill's) amount in a category of its own, with a note and its own tags.
+/// The lines add up to the amount exactly; the line's own tags cover its
+/// whole amount, a split line's tags its part.
+public struct SplitLine: Sendable, Codable, Equatable, Hashable {
+    public let categoryId: Int?
+    public let categoryName: String?
+    public let categoryColor: String?
+    public let amount: Money
+    public let note: String?
+    public let tags: [TagInfo]?
+
+    public init(categoryId: Int?, categoryName: String?, categoryColor: String? = nil, amount: Money,
+                note: String? = nil, tags: [TagInfo]? = nil) {
+        self.categoryId = categoryId
+        self.categoryName = categoryName
+        self.categoryColor = categoryColor
+        self.amount = amount
+        self.note = note
+        self.tags = tags
+    }
+}
+
 /// One of `GET /api/categories`: the signed-in person's own categories.
 public struct TransactionCategory: Sendable, Codable, Equatable, Identifiable, Hashable {
     public let id: Int
@@ -239,6 +270,11 @@ public struct TransactionSearch: Sendable, Codable, Equatable {
         public let transferId: Int?
         public let notes: String?
         public let tags: [TagInfo]?
+        /// Its split lines (#400), when it has them.
+        public var splits: [SplitLine]?
+
+        /// "Split (n)" for a split line, else its category.
+        public var categoryText: String? { line.categoryText }
 
         /// The same transaction as a forecast line, so it opens in the same
         /// editor. Balances aren't part of a search result; the editor
@@ -250,7 +286,7 @@ public struct TransactionSearch: Sendable, Codable, Equatable {
                          actualAmount: amount, actualBalance: .zero,
                          diffAmount: forecastAmount.map { Money(amount.amount - $0.amount) }, diffBalance: .zero,
                          isActualReal: isActual, recurringId: recurringId, transactionId: id, transferId: transferId,
-                         tags: tags)
+                         tags: tags, splits: splits)
         }
     }
 }
@@ -278,6 +314,15 @@ public struct LineDraft: Sendable, Equatable {
     public var plannedOn: LocalDay
     /// The planned amount as typed, without a sign: the line keeps its own.
     public var plannedAmountText: String
+    /// Its split lines as typed (#400); empty for a line that isn't split.
+    /// Sent only when changed: unchanged, the server keeps them, scaled to
+    /// a new amount (a bill's date paid at a different amount).
+    public var splits: [SplitDraft]
+    /// The split lines it opened with, to tell whether they were changed.
+    public let openedSplits: [SplitDraft]
+
+    /// The most split lines the server takes.
+    public static let splitLinesMax = 50
 
     /// The longest name the server takes.
     public static let nameMax = 500
@@ -299,9 +344,66 @@ public struct LineDraft: Sendable, Equatable {
     /// What's wrong before it can be saved, or nil.
     public var problem: String? {
         if let planProblem { return planProblem }
-        guard paid else { return nil }
-        guard let amount = paidAmount, amount >= 0 else { return "Enter the amount it really came to." }
+        if paid {
+            guard let amount = paidAmount, amount >= 0 else { return "Enter the amount it really came to." }
+        }
+        return splitProblem
+    }
+
+    // MARK: Split lines (#400)
+
+    public var isSplit: Bool { !splits.isEmpty }
+    /// The split lines were changed here, so they're sent.
+    public var splitsChanged: Bool { splits != openedSplits }
+    /// What the split lines must add up to, without a sign: what it really
+    /// came to when paid, else what it's planned for.
+    public var splitTarget: Decimal? { paid ? paidAmount : plannedAmount }
+    /// What's still to place: the amount less the lines (negative when the
+    /// lines come to more).
+    public var splitLeft: Decimal? {
+        guard let target = splitTarget else { return nil }
+        return splits.reduce(Money(target).amount) { $0 - Money($1.amount ?? 0).amount }
+    }
+
+    /// Why the split lines can't be saved yet, or nil. Lines that weren't
+    /// changed aren't checked: the server scales them to a new amount.
+    public var splitProblem: String? {
+        guard isSplit, splitsChanged else { return nil }
+        if splits.count < 2 { return "A split needs two or more lines." }
+        if splits.count > Self.splitLinesMax { return "A split can have up to \(Self.splitLinesMax) lines." }
+        if splits.contains(where: { ($0.amount ?? 0) == 0 }) { return "Give every split line an amount, or remove it." }
+        if splits.contains(where: { $0.note.count > 256 }) { return "A split line's note can be up to 256 characters." }
+        guard let left = splitLeft else { return nil }
+        if left > 0 { return "\(Money(left).formatted) left to place." }
+        if left < 0 { return "The split lines come to \(Money(-left).formatted) more than the amount." }
         return nil
+    }
+
+    /// Splits the line in two: all of it in its category, and an empty line.
+    public mutating func startSplit() {
+        let whole = splitTarget.map(amountString) ?? ""
+        splits = [SplitDraft(id: 0, categoryId: categoryId, amountText: whole),
+                  SplitDraft(id: 1, categoryId: nil, amountText: "")]
+    }
+
+    /// Another line, with what's left to place.
+    public mutating func addSplitLine() {
+        let left = splitLeft ?? 0
+        splits.append(SplitDraft(id: (splits.map(\.id).max() ?? -1) + 1, categoryId: nil,
+                                 amountText: left > 0 ? amountString(left) : ""))
+    }
+
+    /// A line takes what's left to place.
+    public mutating func giveRest(to id: Int) {
+        guard let i = splits.firstIndex(where: { $0.id == id }), let left = splitLeft else { return }
+        let now = splits[i].amount ?? 0
+        splits[i].amountText = amountString(max(0, now + left))
+    }
+
+    /// Back to one category: the first line's, until another is picked.
+    public mutating func removeSplit() {
+        categoryId = splits.first?.categoryId ?? categoryId
+        splits = []
     }
 
     public init(_ line: ForecastLine, today: LocalDay) {
@@ -315,6 +417,12 @@ public struct LineDraft: Sendable, Equatable {
         name = line.description
         plannedOn = line.plannedDate ?? today
         plannedAmountText = amountString(abs(line.plannedAmount.amount))
+        splits = (line.splits ?? []).enumerated().map { i, ln in
+            SplitDraft(id: i, categoryId: ln.categoryId, categoryName: ln.categoryName,
+                       amountText: amountString(abs(ln.amount.amount)), note: ln.note ?? "",
+                       tagIds: (ln.tags ?? []).map(\.id))
+        }
+        openedSplits = splits
     }
 
     /// The day a line is marked paid on when no other is given (a swipe):
@@ -345,6 +453,53 @@ public struct LineDraft: Sendable, Equatable {
     }
 }
 
+/// One split line in the editor (#400): its category, its amount as typed
+/// (without a sign: it takes the line's), a note and its tags. `id` is its
+/// place when the editor opened, so an unchanged draft equals a fresh one.
+public struct SplitDraft: Sendable, Equatable, Identifiable {
+    public let id: Int
+    public var categoryId: Int?
+    /// The category's name as the line came, for one that isn't yours (a
+    /// shared account's owner's), so it can be kept.
+    public var categoryName: String?
+    public var amountText: String
+    public var note: String
+    public var tagIds: [Int]
+
+    public init(id: Int, categoryId: Int?, categoryName: String? = nil, amountText: String, note: String = "",
+                tagIds: [Int] = []) {
+        self.id = id
+        self.categoryId = categoryId
+        self.categoryName = categoryName
+        self.amountText = amountText
+        self.note = note
+        self.tagIds = tagIds
+    }
+
+    public var amount: Decimal? { parseAmount(amountText) }
+}
+
+/// A split line as `POST`/`PATCH` send it (#400).
+public struct SplitBody: Sendable, Encodable, Equatable {
+    public let categoryId: Int?
+    public let amount: Double
+    public let note: String?
+    public let tagIds: [Int]
+
+    enum CodingKeys: String, CodingKey {
+        case amount, note
+        case categoryId = "category_id", tagIds = "tag_ids"
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(categoryId, forKey: .categoryId)
+        try c.encode(amount, forKey: .amount)
+        try c.encode(note, forKey: .note)
+        try c.encode(tagIds, forKey: .tagIds)
+    }
+}
+
 /// The body of `POST /api/accounts/{id}/transactions` and
 /// `PATCH /api/transactions/{id}`. A PATCH replaces the whole line, so it
 /// carries everything the line already has.
@@ -361,9 +516,13 @@ public struct TransactionBody: Sendable, Encodable, Equatable {
     /// Left out when nil: the server keeps a line's tags, and a line saved
     /// from a repeating item starts with the item's (#251).
     public let tagIds: [Int]?
+    /// Split lines (#400). Left out when nil: the server keeps a line's
+    /// (scaled to a new amount), and a line saved from a split bill starts
+    /// with the bill's; [] un-splits it.
+    public var splits: [SplitBody]? = nil
 
     enum CodingKeys: String, CodingKey {
-        case description, amount, notes
+        case description, amount, notes, splits
         case forecastDate = "forecast_date", actualDate = "actual_date", forecastAmount = "forecast_amount"
         case isActual = "is_actual", recurringId = "recurring_id", categoryId = "category_id", tagIds = "tag_ids"
     }
@@ -380,6 +539,7 @@ public struct TransactionBody: Sendable, Encodable, Equatable {
         try c.encode(categoryId, forKey: .categoryId)
         try c.encode(notes, forKey: .notes)
         try c.encodeIfPresent(tagIds, forKey: .tagIds)
+        try c.encodeIfPresent(splits, forKey: .splits)
     }
 
     /// Cents as a plain JSON number (`-812.34`, not `-812.3399999…`).
@@ -399,10 +559,18 @@ public struct TransactionBody: Sendable, Encodable, Equatable {
         forecastDate = edited ? draft.plannedOn : line.forecastDate ?? line.plannedDate
         forecastAmount = planned
         recurringId = line.recurringId
-        categoryId = draft.categoryId
+        // A split line has no category of its own (#400).
+        categoryId = draft.isSplit ? nil : draft.categoryId
         let trimmed = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         notes = trimmed.isEmpty ? nil : trimmed
         tagIds = draft.tagIds != (line.tags ?? []).map(\.id) ? draft.tagIds : nil
+        if draft.splitsChanged {
+            splits = draft.splits.map { ln in
+                let note = ln.note.trimmingCharacters(in: .whitespacesAndNewlines)
+                return SplitBody(categoryId: ln.categoryId, amount: Self.number(sign * abs(ln.amount ?? 0)),
+                                 note: note.isEmpty ? nil : note, tagIds: ln.tagIds)
+            }
+        }
         if draft.paid {
             amount = sign * abs(draft.paidAmount ?? line.plannedAmount.amount)
             actualDate = draft.paidOn

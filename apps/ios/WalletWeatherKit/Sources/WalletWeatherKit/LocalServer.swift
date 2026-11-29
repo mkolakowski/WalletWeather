@@ -308,6 +308,8 @@ public final class LocalServer: @unchecked Sendable {
             "category": r.categoryID.flatMap { categories[$0]?.name } as Any? ?? NSNull(),
             "category_id": r.categoryID as Any? ?? NSNull(), "tags": tags.bill(r.id),
         ]
+        // Only on a split bill (#400), as the server hands them over.
+        if let splits = splitRows(r.splitsJSON, categories, tags: tags) { row["splits"] = splits }
         if forList {
             row["category_color"] = r.categoryID.flatMap { categories[$0]?.color } as Any? ?? NSNull()
             row["match_days"] = r.matchDays
@@ -319,7 +321,7 @@ public final class LocalServer: @unchecked Sendable {
     }
 
     private func lineRow(_ t: LocalTransaction, _ categories: [Int: LocalCategory], tags: TagIndex = TagIndex()) -> [String: Any] {
-        [
+        var row: [String: Any] = [
             "id": t.id, "recurring_id": t.recurringID as Any? ?? NSNull(),
             "category_id": t.categoryID as Any? ?? NSNull(),
             "category": t.categoryID.flatMap { categories[$0]?.name } as Any? ?? NSNull(),
@@ -330,6 +332,8 @@ public final class LocalServer: @unchecked Sendable {
             "is_actual": t.isActual, "bank_match": t.bankMatch as Any? ?? NSNull(), "has_bank_ref": t.bankRef != nil,
             "has_mail_ref": false, "bank_left": t.bankLeft, "tags": tags.line(t.id),
         ]
+        if let splits = splitRows(t.splitsJSON, categories, tags: tags) { row["splits"] = splits }   // (#400)
+        return row
     }
 
     /// The core's forecast input for every account (forecast.account_rows).
@@ -449,13 +453,15 @@ public final class LocalServer: @unchecked Sendable {
         return try ordered(LocalTransaction.self, context, added: \.added, id: \.id)
             .filter { visible.contains($0.accountID) }
             .map { t in
-                ["id": t.id, "account_id": t.accountID, "description": t.name, "notes": t.notes as Any? ?? NSNull(),
+                var row: [String: Any] = ["id": t.id, "account_id": t.accountID, "description": t.name, "notes": t.notes as Any? ?? NSNull(),
                  "amount": t.amount, "forecast_amount": t.forecastAmount as Any? ?? NSNull(),
                  "actual_date": t.actualDate as Any? ?? NSNull(), "forecast_date": t.forecastDate as Any? ?? NSNull(),
                  "is_actual": t.isActual, "category_id": t.categoryID as Any? ?? NSNull(),
                  "category": t.categoryID.flatMap { categories[$0]?.name } as Any? ?? NSNull(),
                  "recurring_id": t.recurringID as Any? ?? NSNull(), "transfer_id": t.transferID as Any? ?? NSNull(),
                  "tags": tags.line(t.id)]
+                if let splits = splitRows(t.splitsJSON, categories, tags: tags) { row["splits"] = splits }   // (#400)
+                return row
             }
     }
 
@@ -490,7 +496,7 @@ public final class LocalServer: @unchecked Sendable {
 
     // MARK: Saving
 
-    private static let nameMax = 120, descriptionMax = 500, notesMax = 256
+    static let nameMax = 120, descriptionMax = 500, notesMax = 256
 
     private func text(_ body: [String: Any], _ key: String, max: Int, required: Bool = true) throws -> String? {
         guard let value = body[key] as? String else {
@@ -549,6 +555,7 @@ public final class LocalServer: @unchecked Sendable {
             line.recurringID = rid
         }
         try fill(line, body, context, creating: true)
+        try applySplits(line, body, creating: true, context)
         let ids = try tagIDs(body, context)
         context.insert(line)
         // A line saved from a bill starts with its tags (#118).
@@ -581,6 +588,7 @@ public final class LocalServer: @unchecked Sendable {
     private func updateTransaction(_ id: Int?, _ body: [String: Any], _ context: ModelContext) throws -> Any {
         let found = try line(id, context)
         try fill(found, body, context, creating: false)
+        try applySplits(found, body, creating: false, context)
         if let ids = try tagIDs(body, context) { try setTags(ids, line: found.id, context) }
         // A changed name or category can match other rules (#252).
         try applyRules(to: found, context)
@@ -639,6 +647,7 @@ public final class LocalServer: @unchecked Sendable {
         let account = try account(id, context)
         let rec = LocalRecurring(accountID: account.id)
         try fill(rec, body, context, creating: true)
+        try applySplits(rec, body, creating: true, context)
         let ids = try tagIDs(body, context)
         context.insert(rec)
         if let ids { try setTags(ids, bill: rec.id, context) }
@@ -648,6 +657,7 @@ public final class LocalServer: @unchecked Sendable {
     private func updateRecurring(_ id: Int?, _ body: [String: Any], _ context: ModelContext) throws -> Any {
         let rec = try recurring(id, context)
         try fill(rec, body, context, creating: false)
+        try applySplits(rec, body, creating: false, context)
         if let ids = try tagIDs(body, context) { try setTags(ids, bill: rec.id, context) }
         return ["ok": true]
     }

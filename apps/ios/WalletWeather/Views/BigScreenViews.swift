@@ -88,7 +88,7 @@ struct ConfirmRow: View {
 
     private var subtitle: String {
         let due = line.plannedDate.map { "Due \($0.short)" } ?? ""
-        return [due, line.category].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return [due, line.categoryText].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func run(_ typed: String?) async {

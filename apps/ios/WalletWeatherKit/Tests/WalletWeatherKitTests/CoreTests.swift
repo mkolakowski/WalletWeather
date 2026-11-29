@@ -12,7 +12,7 @@ struct CoreTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    static let households = ["basics", "edges", "two-accounts", "imports", "matching"]
+    static let households = ["basics", "edges", "two-accounts", "imports", "matching", "splits"]
 
     /// Runs every case of one answer-key file and lists what differs.
     static let checker = #"""

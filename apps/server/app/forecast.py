@@ -16,6 +16,7 @@ from calendar import monthrange
 from datetime import date
 
 from . import jscore
+from . import splits as splitting
 from .db import Account, RecurringTransaction, RecurringSkip, RecurringTag, Transaction, Tag, TransactionTag
 
 
@@ -23,9 +24,12 @@ def _iso(d):
     return d.isoformat() if d else None
 
 
-def recurring_row(rec: RecurringTransaction, tags: list | None = None, dates_only: bool = False) -> dict:
+def recurring_row(rec: RecurringTransaction, tags: list | None = None, dates_only: bool = False,
+                  splits: list | None = None) -> dict:
     """A repeating item as the core takes it. `dates_only` leaves out the
-    encrypted text and amount, for callers that only want its dates."""
+    encrypted text and amount, for callers that only want its dates.
+    `splits`: its split lines (#400), only on an item that has them, so
+    the answer key's rows keep their shape."""
     row = {
         "id": rec.id,
         "frequency": rec.frequency,
@@ -40,6 +44,8 @@ def recurring_row(rec: RecurringTransaction, tags: list | None = None, dates_onl
         row.update(amount=float(rec.amount), description=rec.description, notes=rec.notes,
                    category=rec.category.name if rec.category else None,
                    category_id=rec.category_id, tags=tags or [])
+        if splits:
+            row["splits"] = splits
     return row
 
 
@@ -71,6 +77,9 @@ def rows_for_forecast(db, account: Account, start: date | None = None, end: date
                 .filter(TransactionTag.transaction_id.in_(sorted(full)))
                 .order_by(TransactionTag.transaction_id, Tag.id).all()):
             txn_tags.setdefault(txn_id, []).append({"id": tag_id, "name": name, "color": color})
+    # Split lines (#400) come with the tags: callers that only want
+    # balances need neither.
+    txn_splits = splitting.lines_of(db, "transaction", sorted(full)) if with_tags else {}
     recs = (db.query(RecurringTransaction)
             .filter(RecurringTransaction.account_id == account.id,
                     RecurringTransaction.active == True)  # noqa: E712 (SQL)
@@ -90,9 +99,10 @@ def rows_for_forecast(db, account: Account, start: date | None = None, end: date
                     .filter(RecurringTag.recurring_id.in_(ids))
                     .order_by(RecurringTag.recurring_id, Tag.id).all()):
                 rec_tags.setdefault(rid, []).append({"id": tid, "name": name, "color": color})
+    rec_splits = splitting.lines_of(db, "recurring", [r.id for r in recs]) if with_tags else {}
     return {
         "starting_balance": float(account.starting_balance),
-        "transactions": [_line_row(t, txn_tags.get(t.id, [])) if t.id in full else {
+        "transactions": [_line_row(t, txn_tags.get(t.id, []), txn_splits.get(t.id)) if t.id in full else {
             "id": t.id,
             "recurring_id": t.recurring_id,
             "transfer_id": t.transfer_id,
@@ -101,13 +111,13 @@ def rows_for_forecast(db, account: Account, start: date | None = None, end: date
             "actual_date": _iso(t.actual_date),
             "is_actual": t.is_actual,
         } for t in txns],
-        "recurring": [recurring_row(r, rec_tags.get(r.id, [])) for r in recs],
+        "recurring": [recurring_row(r, rec_tags.get(r.id, []), splits=rec_splits.get(r.id)) for r in recs],
         "skips": skips,
     }
 
 
-def _line_row(t: Transaction, tags: list) -> dict:
-    return {
+def _line_row(t: Transaction, tags: list, splits: list | None = None) -> dict:
+    row = {
             "id": t.id,
             "recurring_id": t.recurring_id,
             "category_id": t.category_id,
@@ -126,6 +136,9 @@ def _line_row(t: Transaction, tags: list) -> dict:
             "bank_left": bool(t.bank_left),
             "tags": tags,
     }
+    if splits:   # only on a split line (#400), so other rows keep their shape
+        row["splits"] = splits
+    return row
 
 
 def account_rows(db, accounts: list, start: date | None = None, end: date | None = None) -> list[dict]:
@@ -201,6 +214,7 @@ def recurring_accounts(db, accounts: list, levels: dict, today: date, keep=None)
             for a in accounts}
     ids = [r.id for rs in recs.values() for r in rs]
     tags = _tags_by(db, RecurringTag, RecurringTag.recurring_id, ids)
+    rec_splits = splitting.lines_of(db, "recurring", ids)
     skips: dict[int, list] = {}
     paid: dict[int, list] = {}
     if ids:
@@ -217,7 +231,7 @@ def recurring_accounts(db, accounts: list, levels: dict, today: date, keep=None)
     for a in accounts:
         rows = []
         for r in recs[a.id]:
-            row = recurring_row(r, tags.get(r.id, []))
+            row = recurring_row(r, tags.get(r.id, []), splits=rec_splits.get(r.id))
             row.update(category_color=r.category.color if r.category else None,
                        match_days=r.match_days, match_percent=r.match_percent, match_text=r.match_text)
             rows.append(row)
@@ -242,6 +256,7 @@ def search_rows(db, query, shown=None) -> list[dict]:
                 .filter(TransactionTag.transaction_id.in_(query.with_entities(Transaction.id).order_by(None)))
                 .order_by(TransactionTag.transaction_id, Tag.id)):
             tags.setdefault(txn_id, []).append({"id": tid, "name": name, "color": color})
+    txn_splits = splitting.lines_of(db, "transaction", [t.id for t in txns])
     out = []
     for t in txns:
         row = {
@@ -255,6 +270,8 @@ def search_rows(db, query, shown=None) -> list[dict]:
             "transfer_id": t.transfer_id,
             "tags": tags.get(t.id, []),
         }
+        if t.id in txn_splits:   # (#400) their categories and tags count too
+            row["splits"] = txn_splits[t.id]
         description, notes = t.description, t.notes
         if shown is None or shown(description, notes):
             row.update(description=description, notes=notes, amount=float(t.amount),

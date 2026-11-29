@@ -141,6 +141,7 @@ struct LineEditor: View {
                     if open.editable {
                         paidSection
                         detailsSection
+                        if !line.isTransfer { splitSection }
                         deleteSection
                     } else {
                         readOnlySection
@@ -278,9 +279,14 @@ struct LineEditor: View {
 
     private var detailsSection: some View {
         Section {
-            Picker("Category", selection: $open.draft.categoryId) {
-                Text("None").tag(Int?.none)
-                ForEach(categoryChoices) { Text($0.name).tag(Optional($0.id)) }
+            if open.draft.isSplit {
+                // A split line has no category of its own (#400).
+                LabeledContent("Category", value: "Split (\(open.draft.splits.count))")
+            } else {
+                Picker("Category", selection: $open.draft.categoryId) {
+                    Text("None").tag(Int?.none)
+                    ForEach(categoryChoices) { Text($0.name).tag(Optional($0.id)) }
+                }
             }
             TextField("Notes", text: $open.draft.notes, axis: .vertical)
                 .lineLimit(1...4)
@@ -290,6 +296,67 @@ struct LineEditor: View {
                 Text("Notes can be up to 256 characters.").foregroundStyle(Palette.bad)
             }
         }
+    }
+
+    /// Split (#400, decided 2026-11-28): a row per split line (category,
+    /// amount, note, tags), Add a line, and what's left to place. Saving
+    /// waits until the lines add up to the amount.
+    @ViewBuilder
+    private var splitSection: some View {
+        if open.draft.isSplit {
+            Section {
+                ForEach($open.draft.splits) { $split in
+                    SplitLineRow(split: $split, categories: splitChoices(split)) {
+                        open.draft.giveRest(to: split.id)
+                    }
+                }
+                .onDelete { open.draft.splits.remove(atOffsets: $0) }
+                Button {
+                    open.draft.addSplitLine()
+                } label: {
+                    Label("Add a line", systemImage: "plus")
+                }
+                .disabled(open.draft.splits.count >= LineDraft.splitLinesMax)
+                Button("Remove the split", role: .destructive) {
+                    withAnimation { open.draft.removeSplit() }
+                }
+                .foregroundStyle(Palette.bad)
+            } header: {
+                Text("Split")
+            } footer: {
+                splitFooter
+            }
+        } else {
+            Section {
+                Button {
+                    withAnimation { open.draft.startSplit() }
+                } label: {
+                    Label("Split across categories", systemImage: "square.split.2x1")
+                }
+            } footer: {
+                Text("Put parts of this amount in different categories, such as groceries and household.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var splitFooter: some View {
+        if let left = open.draft.splitLeft {
+            if left == 0 {
+                Text("Every cent is placed.")
+            } else if open.draft.splitsChanged {
+                Text(left > 0 ? "\(Money(left).formatted) left to place." : "\(Money(-left).formatted) too much.")
+                    .foregroundStyle(Palette.bad)
+            } else {
+                Text("Saving scales the lines to the new amount, each keeping its share.")
+            }
+        }
+    }
+
+    /// Your categories, plus a split line's own when it isn't one of them.
+    private func splitChoices(_ split: SplitDraft) -> [TransactionCategory] {
+        guard let id = split.categoryId, !categories.contains(where: { $0.id == id }) else { return categories }
+        return categories + [TransactionCategory(id: id, name: split.categoryName ?? "Its category", color: nil)]
     }
 
     private var deleteSection: some View {
@@ -336,7 +403,13 @@ struct LineEditor: View {
                 LabeledContent("Real amount", value: line.amount.formatted)
                 if let day = line.actualDate { LabeledContent("Paid on", value: day.short) }
             }
-            LabeledContent("Category", value: line.category ?? "None")
+            LabeledContent("Category", value: line.categoryText ?? "None")
+            ForEach(Array((line.splits ?? []).enumerated()), id: \.offset) { _, split in
+                LabeledContent(split.categoryName ?? "Uncategorized") {
+                    Text(Money(abs(split.amount.amount)).formatted).monospacedDigit()
+                }
+                .font(.subheadline)
+            }
             if let tags = line.tags, !tags.isEmpty { LabeledContent("Tags") { TagChips(tags: tags) } }
             if let notes = line.notes, !notes.isEmpty { LabeledContent("Notes", value: notes) }
         } footer: {
@@ -420,6 +493,38 @@ struct LineEditor: View {
         if buzz { savedCount += 1 }
         await onSaved()
         onClose()
+    }
+}
+
+/// One split line in the editor (#400): its category and amount on top, its
+/// note and tags under them, and Rest to give it what's left to place.
+private struct SplitLineRow: View {
+    @Binding var split: SplitDraft
+    let categories: [TransactionCategory]
+    let takeRest: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Picker("Category", selection: $split.categoryId) {
+                    Text("Uncategorized").tag(Int?.none)
+                    ForEach(categories) { Text($0.name).tag(Optional($0.id)) }
+                }
+                .labelsHidden()
+                Spacer(minLength: 8)
+                TextField("0.00", text: $split.amountText)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .accessibilityLabel("Amount")
+                Button("Rest", action: takeRest)
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Gives this line what's left to place")
+            }
+            TextField("Note", text: $split.note)
+            TagsRow(selected: $split.tagIds)
+        }
+        .padding(.vertical, 4)
     }
 }
 

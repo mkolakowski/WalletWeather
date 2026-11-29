@@ -364,6 +364,31 @@
                 padding:10px 12px; margin-bottom:8px; }
   .match-card.best { border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
   .match-card .mc-main { flex:1; min-width:0; }
+  /* Split lines (#400): "Split (n)" in place of a category, and the dialog
+     that edits the lines (category, amount, note, tags, remove). */
+  .split-pill { cursor:default; border:1px dashed var(--border); }
+  button.split-pill { cursor:pointer; font:inherit; font-size:11px; }
+  dialog.split-dialog { width:min(720px, calc(100vw - 16px)); max-height:calc(100dvh - 32px); padding:0; overflow:visible; }
+  dialog.split-dialog[open] { display:flex; flex-direction:column; }
+  .split-head { padding:16px 18px 10px; border-bottom:1px solid var(--border); }
+  .split-body { overflow-y:auto; padding:12px 18px 4px; flex:1; min-height:0; }
+  .split-line { display:grid; grid-template-columns:minmax(120px,1.2fr) 110px minmax(100px,1fr) minmax(110px,1fr) auto;
+                gap:8px; align-items:start; padding:8px 0; border-bottom:1px solid var(--border); }
+  .split-line label { display:block; font-size:11px; color:var(--muted); margin-bottom:2px; }
+  dialog.split-dialog .split-line input, dialog.split-dialog .split-line select { width:100%; box-sizing:border-box; }
+  .split-line .split-btns { display:flex; gap:4px; align-self:end; }
+  .split-left { font-size:13px; margin:10px 0 4px; }
+  .split-left.ok { color:var(--good); }
+  .split-left.off { color:var(--bad); }
+  .split-foot { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:12px 18px 16px;
+                border-top:1px solid var(--border); }
+  .split-foot .dlg-actions { margin:0; }
+  .split-unsplit { display:flex; gap:8px; align-items:center; font-size:13px; flex-wrap:wrap; }
+  dialog.split-dialog .split-unsplit select { width:auto; }
+  @media (max-width: 640px) {
+    .split-line { grid-template-columns:1fr 1fr; }
+    .split-line .split-note, .split-line .split-tags { grid-column:span 2; }
+  }
   .match-card .mc-best { font-size:11px; font-weight:600; color:var(--accent); margin-bottom:2px; }
   .match-card .mc-top { display:flex; justify-content:space-between; gap:10px; font-size:14px; }
   .match-card .mc-name { font-weight:500; overflow-wrap:anywhere; min-width:0; }
@@ -3262,6 +3287,8 @@
 </dialog>
 <!-- The match pop-in (#222): filled by openMatchPopin(). -->
 <dialog id="matchDialog" class="app-dialog match-dialog" aria-label="Match a bank line"></dialog>
+<!-- The split editor (#400): filled by openSplitDialog(). -->
+<dialog id="splitDialog" class="app-dialog split-dialog" aria-labelledby="splitDialogTitle"></dialog>
 
 <!-- Global footer — sits outside #login and #app so it's visible on every
      screen (including the auth screen). Values populated by applyVersionFooter
@@ -3310,7 +3337,7 @@ const fmtShort = v => {
 //   3. If the change also touches backend behavior, also bump APP_VERSION
 //      in apps/server/app/main.py per the instructions there.
 // ----------------------------------------------------------------------------
-const WEB_VERSION = "1.125.0";
+const WEB_VERSION = "1.126.0";
 
 // --- WEB CHANGELOG ----------------------------------------------------------
 // Format for every new line (keep newest at TOP):
@@ -3320,6 +3347,7 @@ const WEB_VERSION = "1.125.0";
 //
 // When you bump WEB_VERSION, add the matching line here. Do not rewrite
 // history — only append new entries.
+// 1.126.0 (2026-11-29, claude+mkolakowski): (#400) Split transactions: "Split…" on an opened Forecast line (line editor and spreadsheet row; not on transfers or read-only accounts) and on a bill's edit row in Bills & income opens <dialog id="splitDialog"> (openSplitDialog: a row per line with category, amount in the total's sign, note, tag picker, Rest and ✕; + Add a line; what's left to place, Save only when every cent is placed; Remove the split asks for a category). Saves PATCH/POST with `splits` (openForecastSplit; a projected bill date becomes its own line) or PATCH /api/recurring/{id} (openRecurringSplit). A split line or bill shows splitPill "Split (n)" (lines in its title) in place of its category: Forecast, the line editor, Bills & income and transaction search.
 // 1.125.0 (2026-11-28, claude+mkolakowski): (#397) Settings → Sharing → "Calendar links" (#calendarFeedsPanel): name, reaches ahead (30, 90 or 365 days), accounts ticked, Show amounts (off) and Keep dates already paid (on); Make link shows the link once (location.origin + /calendar/<token>.ics, Copy, "Subscribe on this device" as webcal://) with where to paste it; the list says how each link was set and when it was last fetched, with Revoke (GET/POST/DELETE /api/calendar-feeds).
 // 1.124.0 (2026-11-28, claude+mkolakowski): (#396) Needs attention: a strip above "Rest of this month" on the Dashboard (#dashAttention, loadDashAttention/renderDashAttention from GET /api/attention), hidden when empty: Below zero, Past due, Due soon / Coming in and Over budget lines, each with Open (that account's Forecast) or Budgets; five shown, then "Show N more". Settings → Appearance → "Needs attention looks ahead" (3, 7 or 14 days; me.attention_days through PATCH /api/me/preferences; unset = 7).
 // 1.123.0 (2026-11-28, claude+mkolakowski): (#395) Password reset. Admin → Users has "Reset link" (adminResetLink: choiceDialog for 1 hour, 24 hours or 7 days, then the link built from location and the token, with Copy link); the link opens #reset-link/<token>, checked by init() before /api/me (startResetLink, doResetLink in #formReset). "Forgot password?" under Sign in (#formForgot): the two-factor self-reset form when /api/auth/config self_reset_enabled, else "ask whoever runs this instance". Admin → Security → "Forgotten passwords" switch (/api/admin/self-reset). The app dialog gains a <select> (choiceDialog). .auth-ok, .auth-text, .auth-link.
@@ -8705,7 +8733,10 @@ function renderEditRow(r, opts) {
                `<input id="editAnchor_${id}" type="date" value="${anchorVal}" data-prefilled="${prefilled}"
                        title="${prefilled ? `Filled in from day ${r.day_of_month}; saved with this row` : 'The first date it falls on; Monthly repeats on this day of the month'}">`)),
     _leTd(_leField('Ends (optional)', `editEnd_${id}`, `<input id="editEnd_${id}" type="date" title="Ends (optional)" value="${r.end_date||''}">`)),
-    _leTd(_leField('Category', `editCat_${id}`, `<select id="editCat_${id}">${catOptions}</select>`)),
+    _leTd((r.splits && r.splits.length)
+          // A split bill has no category of its own (#400).
+          ? _leField('Category', `editCat_${id}`, `<input type="hidden" id="editCat_${id}" value="">${splitPill(r.splits, `openRecurringSplit(${id})`)}`)
+          : _leField('Category', `editCat_${id}`, `<select id="editCat_${id}">${catOptions}</select>`)),
     _leTd(_leField('Amount', `editAmt_${id}`, _leNum(`<input id="editAmt_${id}" type="number" step="0.01" value="${Number(r.amount)}" title="Negative for a bill, positive for income">`)), { cls: 'num' }),
     _leTd(`<div class="le-ro" title="An item stays on its account">${escapeHtml(r.account_name || '')}</div>`),
     _leTd(_leField('Repeats', `editFreq_${id}`, `<select id="editFreq_${id}">${freqOptions}</select>`)),
@@ -8717,6 +8748,7 @@ function renderEditRow(r, opts) {
     _leNotesActionsTd(_leField('Notes', `editNotes_${id}`, `<input id="editNotes_${id}" maxlength="256" placeholder="Notes" value="${escapeAttr(r.notes||'')}">`),
       sheet ? `<button class="danger" onclick="delRecurring(${id})" title="Delete this recurring item">🗑 Delete</button>` :
       `<button onclick="saveRecurring(${id})" title="Save (Enter)">Save</button>
+              <button class="ghost" onclick="openRecurringSplit(${id})" title="Split this bill or income across categories">Split…</button>
               <button class="danger" onclick="delRecurring(${id})" title="Delete this recurring item">🗑 Delete</button>
               <button class="ghost" onclick="cancelEditRecurring()" title="Cancel (Esc)">Cancel</button>`),
   ].join('');
@@ -9484,7 +9516,8 @@ function renderForecast() {
       return;
     }
     const catColor = categoryColorByName(r.category);
-    const cat = r.category
+    const cat = (r.splits && r.splits.length) ? splitPill(r.splits)
+      : r.category
       ? `<span class="cat-pill" style="${catColor?`background:${catColor}22;color:${catColor}`:''}">${escapeHtml(r.category)}</span>`
       : '<span style="color:var(--muted)">—</span>';
     const fAmt = r.forecast_amount != null ? fmt(r.forecast_amount) : '—';
@@ -9935,7 +9968,11 @@ function _renderForecastLineEditor(r) {
           + '<div class="le-status" id="fcEditStatus" role="alert"></div>'),
     _leTd(_leField('Forecast date', 'fcEdit_fdate', inp('fdate', 'date', r.forecast_date))),
     _leTd(_leField('Actual date', 'fcEdit_adate', inp('adate', 'date', r.actual_date))),
-    _leTd(_leField('Category', 'fcEdit_cat', `<select id="fcEdit_cat" class="le-input" data-row-key="${k}" data-field="cat">${catOptions}</select>`)),
+    _leTd((r.splits && r.splits.length)
+          // A split line has no category of its own (#400): its lines open with Split….
+          ? _leField('Category', 'fcEdit_cat', `<input type="hidden" id="fcEdit_cat" class="le-input" data-row-key="${k}" data-field="cat" value="">
+              ${splitPill(r.splits, `openForecastSplit('${k}')`)}`)
+          : _leField('Category', 'fcEdit_cat', `<select id="fcEdit_cat" class="le-input" data-row-key="${k}" data-field="cat">${catOptions}</select>`)),
     _leTd(_leField('Forecast amt', 'fcEdit_famt', _leNum(inp('famt', 'number', r.forecast_amount, ' step="0.01"'))), { cls: 'num' }),
     _leTd(_leField('Actual amt', 'fcEdit_aamt', _leNum(inp('aamt', 'number', r.actual_amount, ' step="0.01"'))), { cls: 'num' }),
     // A projection shows its recurring item's tags; saving it keeps or
@@ -9948,9 +9985,267 @@ function _renderForecastLineEditor(r) {
               ${_forecastUnmatchBtn(r, 'ghost')}
               ${_forecastUnjoinBtn(r, 'ghost')}
               ${_forecastMatchBtn(r, 'ghost')}
+              ${_forecastSplitBtn(r, 'ghost')}
               ${_forecastDeleteBtn(r, 'danger', '🗑 Delete')}
               <button class="ghost" onclick="cancelEditForecastRow()" title="Cancel (Esc)">Cancel</button>`),
   ].join('');
+}
+
+// ---------- Split lines (#400) ----------
+// Decided 2026-11-28 (docs/dev/decisions/split-transactions.md): a line can
+// carry split lines, each with a category, an amount, a note and its own
+// tags. A split line shows "Split (n)" with no category of its own, and its
+// lines must add up to its amount exactly. "Split…" on an opened Forecast
+// line (and on a bill in Bills & income) opens one dialog for the lines,
+// with what's left to place and a line that can take the rest.
+function _splitTitle(lines) {
+  return (lines || []).map(ln => `${ln.category_name || 'Uncategorized'} ${fmt(Math.abs(ln.amount))}`).join(' · ');
+}
+// "Split (n)" for a category cell; with onclick, a button that opens the lines.
+function splitPill(lines, onclick) {
+  const n = (lines || []).length;
+  const title = escapeAttr(_splitTitle(lines));
+  return onclick
+    ? `<button type="button" class="cat-pill split-pill" title="${title}" onclick="${onclick}">Split (${n})</button>`
+    : `<span class="cat-pill split-pill" title="${title}">Split (${n})</span>`;
+}
+
+let _split = null;   // the open dialog: {total, sign, lines, wasSplit, onSave, unsplitting}
+
+function _splitCents(x) { const c = Math.round(Math.abs(x) * 100); return x < 0 ? -c : c; }
+
+// opts: title, subtitle, total (signed), lines (the item's split lines, or
+// []), category_id (its own, for a first split), onSave(lines, categoryId)
+// returning a promise; lines are [{category_id, amount, note, tag_ids}].
+function openSplitDialog(opts) {
+  const sign = opts.total < 0 ? -1 : 1;
+  const given = opts.lines || [];
+  const lines = given.length
+    ? given.map(ln => ({ category_id: ln.category_id, category_name: ln.category_name,
+        amount: String(Math.round(ln.amount * sign * 100) / 100), note: ln.note || '',
+        tag_ids: (ln.tags || []).map(t => t.id) }))
+    : [{ category_id: opts.category_id || null, category_name: null,
+         amount: String(Math.abs(opts.total)), note: '', tag_ids: [] },
+       { category_id: null, category_name: null, amount: '', note: '', tag_ids: [] }];
+  _split = { title: opts.title, subtitle: opts.subtitle || '', total: opts.total, sign, lines,
+             wasSplit: given.length > 0, onSave: opts.onSave, unsplitting: false,
+             category_id: opts.category_id || null };
+  _renderSplitDialog();
+  const dlg = document.getElementById('splitDialog');
+  if (typeof dlg.showModal === 'function') { if (!dlg.open) dlg.showModal(); } else dlg.setAttribute('open', '');
+  const first = dlg.querySelector('.split-line input[data-k="amount"]');
+  if (first) first.focus();
+}
+
+function closeSplitDialog() {
+  const dlg = document.getElementById('splitDialog');
+  if (typeof dlg.close === 'function' && dlg.open) dlg.close(); else dlg.removeAttribute('open');
+  _split = null;
+}
+
+// What's typed, back into the state, before the lines are drawn again.
+function _readSplitDom() {
+  if (!_split) return;
+  document.querySelectorAll('#splitDialog .split-line').forEach((row) => {
+    const ln = _split.lines[+row.dataset.i];
+    if (!ln) return;
+    const cat = row.querySelector('[data-k="cat"]').value;
+    ln.category_id = cat ? parseInt(cat, 10) : null;
+    ln.amount = row.querySelector('[data-k="amount"]').value;
+    ln.note = row.querySelector('[data-k="note"]').value;
+    ln.tag_ids = readTagPick(`splitTags_${row.dataset.i}`);
+  });
+}
+
+function _splitCatOptions(ln) {
+  const mine = categories.some(c => c.id === ln.category_id);
+  // A category from a shared account's owner stays on offer as it is.
+  const kept = (ln.category_id != null && !mine)
+    ? `<option value="${ln.category_id}" selected>${escapeHtml(ln.category_name || 'Their category')}</option>` : '';
+  return '<option value="">Uncategorized</option>' + kept + categories.map(c =>
+    `<option value="${c.id}"${c.id === ln.category_id ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+}
+
+function _renderSplitDialog() {
+  const st = _split;
+  const dlg = document.getElementById('splitDialog');
+  const linesHtml = st.lines.map((ln, i) => `
+    <div class="split-line" data-i="${i}">
+      <div><label for="splitCat_${i}">Category</label>
+        <select id="splitCat_${i}" data-k="cat" onchange="_splitChanged()">${_splitCatOptions(ln)}</select></div>
+      <div><label for="splitAmt_${i}">Amount</label>
+        <input id="splitAmt_${i}" data-k="amount" type="number" step="0.01" inputmode="decimal" value="${escapeAttr(ln.amount)}" oninput="_splitChanged()"></div>
+      <div class="split-note"><label for="splitNote_${i}">Note</label>
+        <input id="splitNote_${i}" data-k="note" maxlength="256" placeholder="Optional" value="${escapeAttr(ln.note)}"></div>
+      <div class="split-tags"><label>Tags</label>${renderTagPicker(`splitTags_${i}`, ln.tag_ids)}</div>
+      <div class="split-btns">
+        <button type="button" class="ghost" title="Give this line what's left to place" onclick="splitTakeRest(${i})">Rest</button>
+        <button type="button" class="ghost" title="Remove this line" aria-label="Remove line ${i + 1}" onclick="splitRemoveLine(${i})"${st.lines.length <= 1 ? ' disabled' : ''}>✕</button>
+      </div>
+    </div>`).join('');
+  const unsplit = st.unsplitting
+    ? `<div class="split-unsplit"><label for="splitUnsplitCat">Put the whole amount in</label>
+         <select id="splitUnsplitCat">${'<option value="">Uncategorized</option>' + categories.map(c =>
+           `<option value="${c.id}"${c.id === (st.lines[0] && st.lines[0].category_id) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>`
+    : (st.wasSplit ? '<button type="button" class="ghost" onclick="splitStartUnsplit()">Remove the split</button>' : '<span></span>');
+  dlg.innerHTML = `
+    <div class="split-head">
+      <h3 id="splitDialogTitle">${escapeHtml(st.title)}</h3>
+      <div class="match-sub">${escapeHtml(st.subtitle)}${st.subtitle ? ' · ' : ''}${fmt(Math.abs(st.total))} to split</div>
+    </div>
+    <div class="split-body"${st.unsplitting ? ' hidden' : ''}>
+      ${linesHtml}
+      <button type="button" class="ghost" style="margin-top:8px" onclick="splitAddLine()">+ Add a line</button>
+      <div class="split-left" id="splitLeft" role="status" aria-live="polite"></div>
+      <div class="dlg-err" id="splitErr" role="alert"></div>
+    </div>
+    <div class="split-foot">
+      ${unsplit}
+      <div class="dlg-actions">
+        <button type="button" class="ghost" onclick="${st.unsplitting ? 'splitCancelUnsplit()' : 'closeSplitDialog()'}">Cancel</button>
+        <button type="button" id="splitSave" onclick="saveSplitDialog()">${st.unsplitting ? 'Remove split' : 'Save'}</button>
+      </div>
+    </div>`;
+  _splitChanged();
+}
+
+// Cents still to place: the total minus the lines, in the total's sign.
+function _splitLeftCents() {
+  let placed = 0;
+  document.querySelectorAll('#splitDialog .split-line [data-k="amount"]').forEach((el) => {
+    const v = parseFloat(el.value);
+    if (!Number.isNaN(v)) placed += Math.round(v * 100);
+  });
+  return Math.round(Math.abs(_split.total) * 100) - placed;
+}
+
+function _splitChanged() {
+  if (!_split || _split.unsplitting) {
+    const save = document.getElementById('splitSave');
+    if (save) save.disabled = false;
+    return;
+  }
+  const left = _splitLeftCents();
+  const el = document.getElementById('splitLeft');
+  el.className = 'split-left ' + (left === 0 ? 'ok' : 'off');
+  el.textContent = left === 0 ? 'Every cent is placed.'
+    : left > 0 ? `${fmt(left / 100)} left to place` : `${fmt(-left / 100)} too much`;
+  document.getElementById('splitSave').disabled = left !== 0;
+  document.getElementById('splitErr').textContent = '';
+}
+
+function splitAddLine() {
+  _readSplitDom();
+  const left = _splitLeftCents();
+  _split.lines.push({ category_id: null, category_name: null, amount: left > 0 ? String(left / 100) : '', note: '', tag_ids: [] });
+  _renderSplitDialog();
+  const amts = document.querySelectorAll('#splitDialog .split-line select[data-k="cat"]');
+  if (amts.length) amts[amts.length - 1].focus();
+}
+
+function splitRemoveLine(i) {
+  _readSplitDom();
+  _split.lines.splice(i, 1);
+  _renderSplitDialog();
+}
+
+function splitTakeRest(i) {
+  const el = document.getElementById(`splitAmt_${i}`);
+  const now = Math.round((parseFloat(el.value) || 0) * 100);
+  el.value = String((now + _splitLeftCents()) / 100);
+  _splitChanged();
+}
+
+function splitStartUnsplit() { _readSplitDom(); _split.unsplitting = true; _renderSplitDialog(); }
+function splitCancelUnsplit() { _split.unsplitting = false; _renderSplitDialog(); }
+
+async function saveSplitDialog() {
+  const st = _split;
+  if (!st) return;
+  const err = (msg) => { const e = document.getElementById('splitErr'); if (e) e.textContent = msg; else notify(msg, 'error'); };
+  let lines = [], categoryId = null;
+  if (st.unsplitting) {
+    const v = document.getElementById('splitUnsplitCat').value;
+    categoryId = v ? parseInt(v, 10) : null;
+  } else {
+    _readSplitDom();
+    if (st.lines.length < 2) return err('A split needs two or more lines.');
+    for (const ln of st.lines) {
+      const v = parseFloat(ln.amount);
+      if (Number.isNaN(v) || Math.round(v * 100) === 0) return err('Give every line an amount, or remove it.');
+    }
+    if (_splitLeftCents() !== 0) return err('The lines must add up to the amount.');
+    lines = st.lines.map(ln => ({ category_id: ln.category_id, amount: Math.round(parseFloat(ln.amount) * 100) / 100 * st.sign,
+                                  note: (ln.note || '').trim() || null, tag_ids: ln.tag_ids }));
+  }
+  const btn = document.getElementById('splitSave');
+  btn.disabled = true;
+  try {
+    await st.onSave(lines, categoryId);
+  } catch (e) {
+    btn.disabled = false;
+    err(errText(e) || 'Could not save the split.');
+    return;
+  }
+  closeSplitDialog();
+  notify(lines.length ? `Split into ${lines.length} lines.` : 'Split removed.', 'ok');
+}
+
+// Forecast: Split… on an opened line. A projected date of a bill becomes a
+// line of its own for that date, split; the bill is left as it is.
+function _forecastSplitBtn(r, cls) {
+  if (r.transfer_id != null || isCurrentAccountReadOnly()) return '';
+  return `<button class="${cls}" onclick="openForecastSplit('${escapeAttr(_forecastRowKey(r))}')" title="Split this line across categories">Split…</button>`;
+}
+
+function openForecastSplit(rowKey) {
+  const r = (forecastData && forecastData.rows || []).find(x => _forecastRowKey(x) === rowKey);
+  if (!r) return;
+  const real = !!r.is_actual_real;
+  const total = real ? r.actual_amount : r.forecast_amount;
+  if (total == null || _splitCents(total) === 0) { notify('A line needs an amount before it can be split.', 'error'); return; }
+  openSplitDialog({
+    title: `Split “${r.description}”`,
+    subtitle: fmtDate(r.forecast_date || r.actual_date),
+    total, lines: r.splits || [], category_id: r.category_id,
+    onSave: async (lines, categoryId) => {
+      const body = {
+        description: r.description, amount: total,
+        forecast_date: r.forecast_date, actual_date: real ? r.actual_date : null,
+        forecast_amount: r.forecast_amount, is_actual: real,
+        category_id: categoryId, recurring_id: r.recurring_id || null,
+        notes: r.notes || null, splits: lines,
+      };
+      if (r.transaction_id) {
+        await api('/api/transactions/' + r.transaction_id, { method: 'PATCH', body: JSON.stringify(body) });
+      } else {
+        await api(`/api/accounts/${currentAccountId}/transactions`, { method: 'POST', body: JSON.stringify(body) });
+      }
+      editingForecastRowKey = null;
+      await loadForecast();
+    },
+  });
+}
+
+// Bills & income: the same dialog for a bill or income.
+function openRecurringSplit(id) {
+  const r = recurringData.find(x => x.id === id);
+  if (!r) return;
+  openSplitDialog({
+    title: `Split “${r.description}”`,
+    subtitle: recRepeatLabel(r),
+    total: Number(r.amount), lines: r.splits || [], category_id: r.category_id,
+    onSave: async (lines, categoryId) => {
+      await api('/api/recurring/' + id, { method: 'PATCH', body: JSON.stringify({
+        description: r.description, amount: Number(r.amount), frequency: r.frequency,
+        day_of_month: r.day_of_month, anchor_date: r.anchor_date, end_date: r.end_date,
+        category_id: categoryId, notes: r.notes || null, active: r.active, splits: lines,
+      }) });
+      editingRecId = null;
+      await loadRecurring();
+      if (forecastData && typeof loadForecast === 'function') loadForecast();
+    },
+  });
 }
 
 // --- Forecast "spreadsheet mode" ---------------------------------------
@@ -9995,7 +10290,7 @@ function _renderForecastGridRow(r, rowIdx, opts) {
   const delBtn = _forecastUnmatchBtn(r, 'ghost') + _forecastDeleteBtn(r, 'ghost');
   const actionsTd = editing
     ? `<td style="white-space:nowrap"><button title="Save and close this line (Enter)" onclick="saveEditedForecastRow('${escapeAttr(rowKey)}')">✓</button>
-         ${_forecastMatchBtn(r, 'ghost')}${_forecastUnjoinBtn(r, 'ghost')}${delBtn}
+         ${_forecastMatchBtn(r, 'ghost')}${_forecastUnjoinBtn(r, 'ghost')}${_forecastSplitBtn(r, 'ghost')}${delBtn}
          <button class="ghost close-btn" title="Cancel (Esc)" onclick="cancelEditForecastRow()">✕</button></td>`
     : `<td>${delBtn}</td>`;
   const input = (field, c, extra) =>
@@ -10009,8 +10304,10 @@ function _renderForecastGridRow(r, rowIdx, opts) {
         value="${escapeAttr(r.description||'')}">${_bankMatchPill(r)}${tagBits}</td>
     ${input('fdate', 0, {type:'date', cls:'date', raw:r.forecast_date||''})}
     ${input('adate', 1, {type:'date', cls:'date', raw:r.actual_date||''})}
-    <td data-r="${rowIdx}" data-c="3"><select class="inline-edit grid-cell grid-cat"
-        data-row-key="${escapeAttr(rowKey)}" data-field="cat">${catOptions}</select></td>
+    ${(r.splits && r.splits.length)
+      ? `<td data-r="${rowIdx}" data-c="3">${splitPill(r.splits, `openForecastSplit('${escapeAttr(rowKey)}')`).replace('class="cat-pill split-pill"', `class="cat-pill split-pill grid-cell" data-row-key="${escapeAttr(rowKey)}" data-field="split"`)}</td>`
+      : `<td data-r="${rowIdx}" data-c="3"><select class="inline-edit grid-cell grid-cat"
+        data-row-key="${escapeAttr(rowKey)}" data-field="cat">${catOptions}</select></td>`}
     ${input('famt', 4, {type:'number', step:'0.01', tdCls:'num', cls:'grid-amt', raw:r.forecast_amount!=null?r.forecast_amount:''})}
     ${input('aamt', 5, {type:'number', step:'0.01', tdCls:'num', cls:'grid-amt', raw:r.actual_amount!=null?r.actual_amount:''})}
     <td class="num ${dAmtCls}">${dAmt}</td>
@@ -13281,6 +13578,7 @@ function recRepeatLabel(item) {
   return item.frequency || '—';
 }
 function subsCategoryCell(item) {
+  if (item.splits && item.splits.length) return splitPill(item.splits);   // (#400)
   if (!item.category_name) return '<span style="color:var(--muted)">—</span>';
   const color = item.category_color || 'var(--muted)';
   const safe = (item.category_name + '').replace(/</g, '&lt;');
@@ -13827,7 +14125,7 @@ async function runTxnSearch() {
       <td>${escapeHtml(d)}</td>
       <td>${escapeHtml(r.account_name||'')}</td>
       <td>${escapeHtml(r.description||'')}</td>
-      <td>${escapeHtml(r.category_name||'—')}</td>
+      <td>${(r.splits && r.splits.length) ? splitPill(r.splits) : escapeHtml(r.category_name||'—')}</td>
       <td>${renderTagChips(r.tags)}</td>
       <td class="num ${r.amount>=0?'pos':'neg'}">${fmt(r.amount)}</td>
       <td>${status}</td>

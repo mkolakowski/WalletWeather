@@ -35,6 +35,7 @@ from app.db import (AccountPermission, Category, RecurringSkip, RecurringTag, Re
 from app.forecast import (actual_balance_as_of, build_forecast, recurring_accounts, recurring_row,
                           rows_for_forecast, search_rows)
 import app.main as main
+from app import splits as splitting
 from app.main import _recurring_upcoming, _user_visible_accounts, calendar_events
 from conftest import unique_email
 
@@ -87,7 +88,7 @@ class Household:
 
     def bill(self, key, account, description, amount, frequency, day_of_month=None, anchor=None,
              end=None, category=None, notes=None, active=True, tags=(), match_days=None,
-             match_percent=None, match_text=None):
+             match_percent=None, match_text=None, splits=()):
         r = RecurringTransaction(account_id=account.id, frequency=frequency, day_of_month=day_of_month,
                                  anchor_date=date.fromisoformat(anchor) if anchor else None,
                                  end_date=date.fromisoformat(end) if end else None,
@@ -101,12 +102,25 @@ class Household:
         self._note("rec", r)
         for t in tags:
             self.db.add(RecurringTag(recurring_id=r.id, tag_id=self.tags[t].id))
+        self._split("recurring", r, splits)
         self.recs[key] = r
         return r
 
+    def _split(self, kind, owner, lines):
+        """Give a line or bill split lines (#400): [(category name or None,
+        amount, note, [tag names])], adding up to its amount. It then has
+        no category of its own."""
+        if not lines:
+            return
+        splitting._replace(self.db, kind, owner.id,
+                           [(self.cats[c].id if c else None, Decimal(a), n, [self.tags[t].id for t in tg])
+                            for c, a, n, tg in lines])
+        owner.category_id = None
+
     def line(self, account, description, amount, forecast=None, actual=None, cleared=False,
              bill=None, forecast_amount=None, category=None, notes=None, tags=(), transfer=None,
-             bank_ref=None, mail_ref=None, bank_match=None, bank_left=False):
+             bank_ref=None, mail_ref=None, bank_match=None, bank_left=False, splits=(),
+             scaled_from_bill=False):
         t = Transaction(account_id=account.id,
                         recurring_id=self.recs[bill].id if bill else None,
                         category_id=self.cats[category].id if category else None,
@@ -121,6 +135,10 @@ class Household:
         self._note("txn", t)
         for name in tags:
             self.db.add(TransactionTag(transaction_id=t.id, tag_id=self.tags[name].id))
+        self._split("transaction", t, splits)
+        if scaled_from_bill:
+            # Paid at another amount than planned: the bill's lines scaled to it.
+            splitting.copy_from_recurring(self.db, self.recs[bill].id, t, t.amount)
         return t
 
     def skip(self, bill, day):
@@ -837,8 +855,54 @@ def _matching(app, db) -> list:
     return cases
 
 
+def _splits(app, db) -> list:
+    """Split lines (#400): a split one-off line (the line's own tag on all of
+    it, line tags on some lines), a split bill projected and paid at other
+    amounts (its lines scaled, an odd cent on the largest), a pending split
+    line, and a plain line and bill beside them."""
+    h = Household(app, db, "splits")
+    for name, color in (("Food", "#3fb950"), ("Home", "#58a6ff"), ("Fun", None)):
+        h.category(name, color)
+    for name, color in (("trip", "#aaaaaa"), ("gift", None), ("kids", "#cc8844")):
+        h.tag(name, color)
+    acc = h.account("Checking", 1000, "2026-06-01")
+    h.bill("shop", acc, "Groceries and home", "-100.00", "weekly", anchor="2026-06-03", tags=("trip",),
+           splits=[("Food", "-60.00", "veg", ["gift"]), ("Home", "-40.00", None, [])])
+    h.bill("util", acc, "Utilities", "-100.00", "monthly_day", day_of_month=12,
+           splits=[("Home", "-40.00", "power", []), ("Fun", "-40.00", None, ["kids"]), ("Food", "-20.00", None, [])])
+    h.bill("pay", acc, "Paycheck", "2000.00", "biweekly", anchor="2026-06-05", category="Fun")
+    h.line(acc, "Big shop", "-100.00", forecast="2026-06-05", actual="2026-06-05", cleared=True, tags=("trip",),
+           splits=[("Food", "-55.50", "fruit", ["kids"]), ("Home", "-30.25", None, []),
+                   ("Fun", "-14.25", "toy", ["gift", "kids"])])
+    h.line(acc, "Groceries and home", "-110.00", forecast="2026-06-10", actual="2026-06-10", cleared=True,
+           bill="shop", forecast_amount="-100.00", tags=("trip",), scaled_from_bill=True)
+    h.line(acc, "Utilities", "-100.01", forecast="2026-06-12", actual="2026-06-13", cleared=True, bill="util",
+           forecast_amount="-100.00", scaled_from_bill=True)
+    h.line(acc, "Planned split", "-80.00", forecast="2026-06-20",
+           splits=[("Home", "-50.00", "paint", ["gift"]), ("Fun", "-30.00", None, [])])
+    h.line(acc, "Coffee", "-4.75", actual="2026-06-08", cleared=True, category="Fun", tags=("gift",))
+    h.skip("shop", "2026-06-24")
+    db.flush()
+
+    cases = [h.forecast_case(acc, s, e) for s, e in (
+        ("2026-06-01", "2026-06-30"), ("2026-06-15", "2026-07-20"), ("2026-06-10", "2026-06-13"))]
+    cases += h.upcoming_cases(acc, "2026-06-15")
+    cases += [h.charts_case(w, d) for w, d in (("month", "2026-06-15"), ("month", "2026-06-30"),
+                                               ("90d", "2026-06-30"))]
+    cases += [h.dashboard_case("2026-06-15")]
+    cases += [h.recurring_case("2026-06-15"), h.recurring_case("2026-08-01")]
+    cases += [h.transaction_search_case(label, **f) for label, f in (
+        ("everything", {}), ("a line's category", {"category_id": h.cats["Food"]}),
+        ("a category only a line has", {"category_id": h.cats["Home"]}),
+        ("the whole line's tag", {"tag_id": h.tags["trip"]}), ("a line's tag", {"tag_id": h.tags["kids"]}),
+        ("a line's tag and text", {"tag_id": h.tags["gift"], "q": "shop"}),
+        ("a category and spending", {"category_id": h.cats["Fun"], "kind": "spending"}))]
+    cases += [h.search_case(q, "2026-06-15") for q in ("shop", "food", "trip", "kids", "gift", "util")]
+    return cases
+
+
 HOUSEHOLDS = {"basics": _basics, "edges": _edges, "two-accounts": _two_accounts, "words": _words,
-              "imports": _imports, "matching": _matching}
+              "imports": _imports, "matching": _matching, "splits": _splits}
 
 
 def build_cases(app) -> dict[str, list]:

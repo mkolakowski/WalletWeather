@@ -29,7 +29,7 @@ from urllib.parse import urlencode, urlsplit
 #      bump the WEB_VERSION constant in that file per the instructions
 #      at the top of it.
 # -----------------------------------------------------------------------------
-APP_VERSION = "1.104.0"
+APP_VERSION = "1.105.0"
 
 # --- APP CHANGELOG ------------------------------------------------------------
 # Format for every new line (keep newest at TOP):
@@ -738,7 +738,7 @@ from pydantic import BaseModel, EmailStr, Field, model_validator
 from .db import (
     init_db, get_db, User, Account, RecurringTransaction, Transaction, Category,
     AccountPermission, AccountInvitation, BackupSchedule, AdminSetting, Transfer, CategoryBudget,
-    Tag, TransactionTag, RecurringTag, TagRule, SavedReport, RecurringSkip,
+    Tag, TransactionTag, RecurringTag, TagRule, SavedReport, RecurringSkip, TransactionSplit, TransactionSplitTag,
     ApiToken, AuditEvent, AppSignInCode, RecoveryCode, RememberedBrowser, PasswordResetLink, CalendarFeed, SessionLocal,
     BankConnection, BankAccess, BankKeys, BankAccountLink, BankLinkAttempt, BankCategoryMap, BankSyncRun, MailAccess, MailConnection, MailSender, MailAlertKind,
     MailUnread, MailCheckRun, encrypt_str, decrypt_str, SCHEMA_VERSION,
@@ -748,6 +748,7 @@ from . import simplefin, teller, plaid
 from . import bank_keys
 from . import mailbox, alerts, gmail, imapmail
 from . import jscore
+from . import splits as splitting
 from .forecast import (build_forecast, actual_balance_as_of, upcoming_dates, _occurrences, account_rows,
                        recurring_accounts, search_rows)
 from .backup import (export_user, import_user, seal, unwrap, passphrase_problem,
@@ -3481,6 +3482,15 @@ MATCH_DAYS_MAX, MATCH_PERCENT_MAX = 31, 100   # a bill's bank-match settings (#1
 MATCH_TEXT_MAX = 120   # a taught bill's bank-line name (#224)
 
 
+class SplitIn(BaseModel):
+    """One split line (#400): part of the amount in a category of its own,
+    with a note and its own tags."""
+    category_id: int | None = None
+    amount: Money
+    note: str | None = Field(default=None, max_length=NOTES_MAX_LEN)
+    tag_ids: list[int] = Field(default_factory=list, max_length=200)
+
+
 class RecurringIn(BaseModel):
     description: str = Field(max_length=DESCRIPTION_MAX)
     amount: Money  # signed: negative = withdraw
@@ -3501,6 +3511,10 @@ class RecurringIn(BaseModel):
     # The bank lines' name the bill was taught (#224): left out leaves it as
     # it is, null or "" forgets it.
     match_text: str | None = Field(default=None, max_length=MATCH_TEXT_MAX)
+    # Split lines (#400), as on a transaction: None leaves them, [] clears
+    # them. Each date the item falls on shows them, and a paid date gets a
+    # copy scaled to what was paid.
+    splits: list[SplitIn] | None = Field(default=None, max_length=splitting.SPLIT_LINES_MAX)
 
     @model_validator(mode="after")
     def _one_the_forecast_can_run(self):
@@ -3528,6 +3542,11 @@ class TransactionIn(BaseModel):
     # touch tags" on update; an empty list means "clear all tags". On
     # create, None is treated as empty.
     tag_ids: list[int] | None = Field(default=None, max_length=200)
+    # Split lines (#400): None leaves them as they are (on update; a line
+    # saved from a split bill starts with the bill's), [] un-splits it, and
+    # two or more lines adding up to `amount` split it, clearing its own
+    # category.
+    splits: list[SplitIn] | None = Field(default=None, max_length=splitting.SPLIT_LINES_MAX)
 
 
 class CategoryIn(BaseModel):
@@ -4189,7 +4208,8 @@ def _recurring_skip_counts(db: Session, rec_ids: list[int]) -> dict[int, int]:
 
 def _recurring_row(r: RecurringTransaction, today: date,
                    skip_counts: dict[int, int],
-                   tags_by_rec: dict[int, list[dict]] | None = None) -> dict:
+                   tags_by_rec: dict[int, list[dict]] | None = None,
+                   splits_by_rec: dict[int, list[dict]] | None = None) -> dict:
     """One recurring template as the Recurring / Bills & income tables show it."""
     is_expired = r.end_date is not None and r.end_date < today
     amt = float(r.amount)
@@ -4219,6 +4239,7 @@ def _recurring_row(r: RecurringTransaction, today: date,
         "yearly_cost": round(monthly_cost * 12, 2) if monthly_cost is not None else None,
         "skipped_count": skip_counts.get(r.id, 0),
         "tags": (tags_by_rec or {}).get(r.id, []),
+        "splits": (splits_by_rec or {}).get(r.id, []),   # (#400)
         "match_days": r.match_days,
         "match_percent": r.match_percent,
         "match_text": r.match_text,
@@ -4232,9 +4253,10 @@ def list_recurring(account_id: int, archived: bool = False,
     today = date.today()
     skip_counts = _recurring_skip_counts(db, [r.id for r in acc.recurring])
     tags_by_rec = _tags_for_recurring(db, [r.id for r in acc.recurring])
+    splits_by_rec = splitting.lines_of(db, "recurring", [r.id for r in acc.recurring])
     out = []
     for r in acc.recurring:
-        row = _recurring_row(r, today, skip_counts, tags_by_rec)
+        row = _recurring_row(r, today, skip_counts, tags_by_rec, splits_by_rec)
         if archived == row["expired"]:
             out.append(row)
     return out
@@ -4319,6 +4341,7 @@ def create_recurring(account_id: int, payload: RecurringIn,
     db.add(rec)
     db.flush()  # need rec.id before attaching tags
     _apply_recurring_tags(db, user, rec, payload.tag_ids)
+    splitting.apply(db, user, "recurring", rec, payload.splits, rec.amount)
     db.commit()
     db.refresh(rec)
     return {"id": rec.id}
@@ -4351,8 +4374,23 @@ def update_recurring(rec_id: int, payload: RecurringIn,
     if "match_text" in payload.model_fields_set:
         rec.match_text = (payload.match_text or "").strip() or None
     _apply_recurring_tags(db, user, rec, payload.tag_ids)
+    _save_splits(db, user, "recurring", rec, payload, rec.amount)
     db.commit()
     return {"ok": True}
+
+
+def _save_splits(db: Session, user: User, kind: str, item, payload, total) -> None:
+    """A PATCH's split lines (#400): given, they replace the item's (and
+    [] un-splits it, keeping the category sent); left out, an item that's
+    split stays split with no category of its own, its lines scaled to the
+    new amount (a client that doesn't know splits can still edit it)."""
+    if payload.splits is not None:
+        splitting.apply(db, user, kind, item, payload.splits, total, keep_category=item.category_id)
+        if not payload.splits:
+            splitting.clear(db, kind, item.id)
+    elif splitting.has_lines(db, kind, item.id):
+        item.category_id = None
+        splitting.rescale(db, kind, item, total)
 
 
 @app.delete("/api/recurring/{rec_id}/match-text")
@@ -4491,10 +4529,13 @@ def bulk_update_recurring(payload: RecurringBulkUpdateIn,
     recs, skipped = _editable_recurring(db, user, payload.recurring_ids)
     for rec in recs:
         if "category_id" in fields:
+            # A category set on many at once un-splits the split ones (#400).
             rec.category_id = payload.category_id
+            splitting.clear(db, "recurring", rec.id)
         if "amount_abs" in fields:
             mag = Decimal(str(payload.amount_abs))
             rec.amount = -mag if rec.amount < 0 else mag
+            splitting.rescale(db, "recurring", rec, rec.amount)
         if "day_of_month" in fields and rec.frequency == "monthly_day":
             rec.day_of_month = payload.day_of_month
         if "anchor_date" in fields:
@@ -4523,6 +4564,7 @@ def list_transactions(account_id: int, user: User = Depends(current_user), db: S
     acc = _account_with_perm(db, user, account_id, "read")
     txn_ids = [t.id for t in acc.transactions]
     tags_by_txn = _tags_for_transactions(db, txn_ids)
+    splits_by_txn = splitting.lines_of(db, "transaction", txn_ids)
     return [
         {"id": t.id, "description": t.description, "amount": float(t.amount),
          "forecast_date": t.forecast_date.isoformat() if t.forecast_date else None,
@@ -4532,7 +4574,8 @@ def list_transactions(account_id: int, user: User = Depends(current_user), db: S
          "category_id": t.category_id,
          "category_name": t.category.name if t.category else None,
          "notes": t.notes,
-         "tags": tags_by_txn.get(t.id, [])}
+         "tags": tags_by_txn.get(t.id, []),
+         "splits": splits_by_txn.get(t.id, [])}
         for t in acc.transactions
     ]
 
@@ -4579,6 +4622,11 @@ def create_transaction(account_id: int, payload: TransactionIn,
         if rec and rec.account_id == acc.id:
             _copy_recurring_tags(db, rec.id, t)
     _apply_tags(db, user, t, payload.tag_ids)
+    if payload.splits is None and payload.recurring_id is not None:
+        # ...and its split lines, scaled to the amount saved (#400).
+        splitting.copy_from_recurring(db, payload.recurring_id, t, t.amount)
+    else:
+        splitting.apply(db, user, "transaction", t, payload.splits, t.amount)
     # Auto-tagging rules fire AFTER explicit tag_ids so that the user's
     # explicit list is the floor, and rules can only add (never remove).
     # If a rule and the explicit list both target the same tag, the
@@ -4600,6 +4648,8 @@ def update_transaction(tid: int, payload: TransactionIn,
     # the owner's, not the saver's own (#88).
     if payload.category_id is not None and payload.category_id != t.category_id:
         _own_category(db, user, payload.category_id)
+    if payload.splits and t.transfer_id is not None:
+        raise HTTPException(400, "A transfer can't be split")
     t.description = payload.description
     t.amount = Decimal(str(payload.amount))
     t.forecast_date = payload.forecast_date
@@ -4610,6 +4660,7 @@ def update_transaction(tid: int, payload: TransactionIn,
     if payload.forecast_amount is not None:
         t.forecast_amount = Decimal(str(payload.forecast_amount))
     _apply_tags(db, user, t, payload.tag_ids)
+    _save_splits(db, user, "transaction", t, payload, t.amount)
     # Re-run auto-tagging on PATCH too: a description or category change
     # can flip which rules match. Existing tag links are preserved
     # (rules are additive).
@@ -4678,6 +4729,7 @@ def upsert_forecast_actual(account_id: int, payload: ForecastActualIn,
             return {"ok": True}
         if payload.actual_amount is not None:
             t.amount = Decimal(str(payload.actual_amount))
+            splitting.rescale(db, "transaction", t, t.amount)   # (#400)
         if payload.actual_date is not None:
             t.actual_date = payload.actual_date
         if payload.notes is not None:
@@ -4713,6 +4765,7 @@ def upsert_forecast_actual(account_id: int, payload: ForecastActualIn,
     db.add(t)
     db.flush()
     _copy_recurring_tags(db, rec.id, t)  # #118
+    splitting.copy_from_recurring(db, rec.id, t, t.amount)  # #400
     db.commit()
     db.refresh(t)
     return {"ok": True, "transaction_id": t.id}
@@ -6415,6 +6468,7 @@ def _pay_bill_from_bank(db: Session, rec: RecurringTransaction, occ: date, day: 
     db.add(t)
     db.flush()
     _copy_recurring_tags(db, rec.id, t)
+    splitting.copy_from_recurring(db, rec.id, t, amount)  # #400
     return t
 
 
@@ -9231,8 +9285,10 @@ def budgets_progress(window: str = "month", today: date | None = None,
             a = r.get("actual_amount")
             if a is None or a >= 0:
                 continue
-            cat = r.get("category") or UNCAT
-            spend_by_cat[cat] = spend_by_cat.get(cat, 0.0) + (-a)
+            # A split line counts in each line's category (#400).
+            for piece in splitting.row_pieces(r):
+                cat = piece["category"] or UNCAT
+                spend_by_cat[cat] = spend_by_cat.get(cat, 0.0) + (-piece["actual_amount"])
 
     # Budgets keyed by category name
     budgets_by_cat: dict[str, dict] = {}
@@ -9339,13 +9395,19 @@ def search_transactions(q: str | None = None,
     if account_id is not None:
         base = base.filter(Transaction.account_id == account_id)
     if category_id is not None:
-        base = base.filter(Transaction.category_id == category_id)
+        # Its own category, or one of its split lines' (#400).
+        base = base.filter((Transaction.category_id == category_id) | Transaction.id.in_(
+            db.query(TransactionSplit.transaction_id).filter(TransactionSplit.category_id == category_id)))
     if tag_id is not None:
         # Validate that the tag belongs to the caller before joining, so we
         # don't leak "tag exists" info across users.
         _own_tag(db, user, tag_id)
         base = base.filter(Transaction.id.in_(
-            db.query(TransactionTag.transaction_id).filter(TransactionTag.tag_id == tag_id)))
+            db.query(TransactionTag.transaction_id).filter(TransactionTag.tag_id == tag_id))
+            | Transaction.id.in_(
+                db.query(TransactionSplit.transaction_id)
+                .join(TransactionSplitTag, TransactionSplitTag.split_id == TransactionSplit.id)
+                .filter(TransactionSplitTag.tag_id == tag_id)))
     if date_from is not None:
         base = base.filter(
             (Transaction.actual_date >= date_from) | (Transaction.forecast_date >= date_from)
@@ -10183,6 +10245,45 @@ def _compute_report(db: Session, user: User, params: dict, today: date | None = 
 
     UNCAT_KEY = "__uncategorized__"
 
+    def _report_piece(r, acc):
+        f = r.get("forecast_amount")
+        a = r.get("actual_amount")
+        # Category filter
+        cat_name = r.get("category")
+        cat_id = cat_id_by_name.get(cat_name)
+        if cat_id_filter and cat_id not in cat_id_filter:
+            return
+        # Tag filter (any-of semantics: row qualifies if it carries
+        # AT LEAST ONE selected tag; matches the Calendar's filter logic)
+        row_tags = r.get("tags") or []
+        row_tag_ids = {t["id"] for t in row_tags}
+        if tag_id_filter and not (row_tag_ids & tag_id_filter):
+            return
+
+        # Now bucket according to group_by.
+        if group_by == "category":
+            if cat_id is None:
+                bk = _bucket(UNCAT_KEY, "(uncategorized)", None)
+            else:
+                meta = cat_meta_by_id.get(cat_id, {"name": cat_name, "color": None})
+                bk = _bucket(cat_id, meta["name"], meta["color"])
+            if f is not None: bk["forecast_total"] += f; bk["forecast_count"] += 1
+            if a is not None: bk["actual_total"]   += a; bk["actual_count"]   += 1
+        elif group_by == "account":
+            bk = _bucket(acc.id, acc.name, None)
+            if f is not None: bk["forecast_total"] += f; bk["forecast_count"] += 1
+            if a is not None: bk["actual_total"]   += a; bk["actual_count"]   += 1
+        elif group_by == "tag":
+            # A multi-tagged row contributes to every tag bucket it
+            # belongs to (overlay semantics — same as the dedicated
+            # tag breakdown that shipped in 1.11.0).
+            if not row_tags:
+                return  # untagged rows are simply absent from a tag axis
+            for tmeta in row_tags:
+                bk = _bucket(tmeta["id"], tmeta["name"], tmeta.get("color"))
+                if f is not None: bk["forecast_total"] += f; bk["forecast_count"] += 1
+                if a is not None: bk["actual_total"]   += a; bk["actual_count"]   += 1
+
     for acc in visible:
         data = build_forecast(db, acc, start, end)
         for r in data["rows"]:
@@ -10196,41 +10297,16 @@ def _compute_report(db: Session, user: User, params: dict, today: date | None = 
                 continue
             if kind == "income"   and sign_ref <= 0: continue
             if kind == "spending" and sign_ref >= 0: continue
-            # Category filter
-            cat_name = r.get("category")
-            cat_id = cat_id_by_name.get(cat_name)
-            if cat_id_filter and cat_id not in cat_id_filter:
-                continue
-            # Tag filter (any-of semantics: row qualifies if it carries
-            # AT LEAST ONE selected tag; matches the Calendar's filter logic)
-            row_tags = r.get("tags") or []
-            row_tag_ids = {t["id"] for t in row_tags}
-            if tag_id_filter and not (row_tag_ids & tag_id_filter):
-                continue
-
-            # Now bucket according to group_by.
-            if group_by == "category":
-                if cat_id is None:
-                    bk = _bucket(UNCAT_KEY, "(uncategorized)", None)
-                else:
-                    meta = cat_meta_by_id.get(cat_id, {"name": cat_name, "color": None})
-                    bk = _bucket(cat_id, meta["name"], meta["color"])
-                if f is not None: bk["forecast_total"] += f; bk["forecast_count"] += 1
-                if a is not None: bk["actual_total"]   += a; bk["actual_count"]   += 1
-            elif group_by == "account":
+            if group_by == "account" and not cat_id_filter and not tag_id_filter:
+                # The whole line, counted once.
                 bk = _bucket(acc.id, acc.name, None)
                 if f is not None: bk["forecast_total"] += f; bk["forecast_count"] += 1
                 if a is not None: bk["actual_total"]   += a; bk["actual_count"]   += 1
-            elif group_by == "tag":
-                # A multi-tagged row contributes to every tag bucket it
-                # belongs to (overlay semantics — same as the dedicated
-                # tag breakdown that shipped in 1.11.0).
-                if not row_tags:
-                    continue  # untagged rows are simply absent from a tag axis
-                for tmeta in row_tags:
-                    bk = _bucket(tmeta["id"], tmeta["name"], tmeta.get("color"))
-                    if f is not None: bk["forecast_total"] += f; bk["forecast_count"] += 1
-                    if a is not None: bk["actual_total"]   += a; bk["actual_count"]   += 1
+                continue
+            # A split line counts as its lines (#400): each in its own
+            # category, carrying the line's tags and its own.
+            for piece in splitting.row_pieces(r):
+                _report_piece(piece, acc)
 
     # Sort: most-active first by absolute actual total, then by name.
     groups_out = list(buckets.values())

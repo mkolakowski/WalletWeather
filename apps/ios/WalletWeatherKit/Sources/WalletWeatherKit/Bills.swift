@@ -73,6 +73,13 @@ public struct RecurringItem: Sendable, Codable, Equatable, Identifiable {
     public let skippedCount: Int?
     /// Its tags (#251); nil from a server too old to send them.
     public let tags: [TagInfo]?
+    /// Its split lines (#400), when it has them.
+    public var splits: [SplitLine]?
+    /// "Split (n)" for a split bill, else its category.
+    public var categoryText: String? {
+        if let splits, !splits.isEmpty { return "Split (\(splits.count))" }
+        return categoryName
+    }
 
     public var kind: Frequency? { Frequency(rawValue: frequency) }
     public var isIncome: Bool { !amount.isNegative }

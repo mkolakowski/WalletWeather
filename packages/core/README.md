@@ -27,7 +27,11 @@ planned line) and `bankCatchUp` (the lines a newly taught name pays; the
 server keeps these amounts as exact decimals, so they go in as decimal
 strings). Since core 0.5.1 a line's source counts a line joined to its
 bank row (#210) as the bank's, and bankMatch takes an optional `name` (an
-email alert's merchant). The server's bank sync, email alerts and Unmatched
+email alert's merchant). Since core 0.6.0 (#400) a line or bill can carry
+split lines (`splits`, only on rows that have them): `forecast`, `recurringList`
+and the searches pass them through, `dashboardCharts` and the search counts
+count each line in its own category, and `scaleSplits` scales a bill's lines
+to what was paid (app/splits.py does the same on the server). The server's bank sync, email alerts and Unmatched
 routes run the matching from the core since 1.94.1, and so does the iPhone
 app without a server (#239).
 Each function's input is described above

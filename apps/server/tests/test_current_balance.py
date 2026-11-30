@@ -1,26 +1,49 @@
 """current_balance on GET /api/accounts and GET /api/accounts/{id}/forecast.
 
-It's the balance as of today: the opening balance plus every line dated on
-or before today, cleared lines at their real amount and uncleared ones at
-their forecast amount (#30). "Today" is the viewer's date, sent by the
-browser as ?today=, because the server's UTC clock is already on tomorrow
-during the evening in the Americas (#39).
+It's the balance as of today: the month's opening balance plus every line
+dated in the month on or before today, cleared lines at their real amount and
+uncleared ones at their forecast amount (#30). The opening balance counts
+only cleared lines, so an earlier month's uncleared line leaves the balance
+when the month turns (decided 2026-11-30, #413). "Today" is the viewer's
+date, sent by the browser as ?today=, because the server's UTC clock is
+already on tomorrow during the evening in the Americas (#39).
+
+The server's date is pinned in these tests (`server_date`), so a run on a
+month's last day doesn't move the viewer's "tomorrow" into the next month.
 """
 from datetime import date, timedelta
 
 import pytest
 
+import app.main as server_main
+
 STARTING = 1000.0
+MID_MONTH = date(2026, 11, 15)
+
+
+class _PinnedDate(date):
+    """`date` with today() pinned, for app.main's own `date.today()`."""
+    pinned = MID_MONTH
+
+    @classmethod
+    def today(cls):
+        return cls.pinned
 
 
 @pytest.fixture
-def account(client, registered):
-    """An account opened well before this month, with lines around today.
+def server_date(monkeypatch):
+    """Pins the server's date (mid-month unless a test pins another)."""
+    def pin(day):
+        monkeypatch.setattr(_PinnedDate, "pinned", day)
+        monkeypatch.setattr(server_main, "date", _PinnedDate)
+        return day
+    pin(MID_MONTH)
+    return pin
 
-    Dates are relative to the server's date; the tests say which day is
-    "today" through ?today= so they don't depend on the server's clock.
-    """
-    server_today = date.today()
+
+def _account_around(client, server_today):
+    """An account opened well before this month, with lines around
+    `server_today` (the server's pinned date)."""
     r = client.post("/api/accounts", json={
         "name": "Checking", "starting_balance": STARTING,
         "starting_date": (server_today - timedelta(days=40)).isoformat()})
@@ -41,6 +64,13 @@ def account(client, registered):
     add("cleared today", d, -10.0, True)
     add("uncleared tomorrow", d + timedelta(days=1), -1.0, False)
     return {"id": account_id, "today": d}
+
+
+@pytest.fixture
+def account(client, registered, server_date):
+    """The account, with the server's date pinned mid-month; the tests say
+    which day is "today" through ?today=."""
+    return _account_around(client, MID_MONTH)
 
 
 def _from_accounts(client, account_id, **params):
@@ -72,6 +102,17 @@ def test_viewer_a_day_ahead_counts_the_next_days_lines(client, account):
     expected = STARTING - 5 - 100 - 10 - 1
     assert _from_accounts(client, account["id"], today=tomorrow) == expected
     assert _from_forecast(client, account["id"], today=tomorrow) == expected
+
+
+def test_on_the_first_last_months_uncleared_lines_leave_the_balance(client, registered, server_date):
+    """The month turns between the server's date and the viewer's (#413):
+    the 30th's uncleared line isn't in December's opening balance, which
+    counts cleared lines only, so it no longer counts. Marked paid, it would."""
+    account = _account_around(client, server_date(date(2026, 11, 30)))
+    first = (account["today"] + timedelta(days=1)).isoformat()
+    expected = STARTING - 5 - 10 - 1  # the 30th's uncleared -100 has left
+    assert _from_accounts(client, account["id"], today=first) == expected
+    assert _from_forecast(client, account["id"], today=first) == expected
 
 
 def test_viewer_a_day_behind_leaves_out_the_servers_today(client, account):

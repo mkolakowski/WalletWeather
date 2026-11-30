@@ -80,6 +80,16 @@ def known_for(finding, known):
     return None
 
 
+def has_window(screen):
+    """Whether a screen's first picture has a size: a screen that came up with
+    no window (on a busy Mac the app can take minutes to open, and the walk
+    records [0, 0, 0, 0]) has nothing to draw on a sheet (#412)."""
+    if not screen["captures"]:
+        return False
+    window = screen["captures"][0]["measures"]["window"]
+    return window[2] > 0 and window[3] > 0
+
+
 def write_sheets(run, walks):
     """Contact sheets under <run>/sheets: each screen across a device's looks and text sizes
     (<screen>.<device>.looks.jpg), down its length (<screen>.<configuration>.long.jpg), and every
@@ -104,7 +114,7 @@ def write_sheets(run, walks):
     for name, by_config in screens.items():
         devices = collections.OrderedDict()
         for config, screen in by_config.items():
-            if not screen["captures"]:
+            if not has_window(screen):
                 continue
             devices.setdefault(config.split(".")[0], []).append((config, screen))
             if len(screen["captures"]) > 1:
@@ -122,7 +132,7 @@ def write_sheets(run, walks):
     for config, walk in walks.items():
         cells = []
         for screen in walk["screens"]:
-            if screen["captures"]:
+            if has_window(screen):
                 window = screen["captures"][0]["measures"]["window"]
                 cells.append({"path": str(run / config / screen["captures"][0]["file"]), "label": screen["name"], "width": window[2], "height": window[3]})
         if not cells:
@@ -345,8 +355,15 @@ def main():
                 f'Spacings: {dict(sorted(survey["spacing"].items(), key=lambda kv: -kv[1]))}',
                 f'Paddings: {dict(sorted(survey["padding"].items(), key=lambda kv: -kv[1]))}',
                 f'Type styles: {dict(sorted(survey["fonts"].items(), key=lambda kv: -kv[1]))}', ""]
-    if broken:
-        out += ["## Heads-up", "", "No self-test in: " + ", ".join(broken) + " (run with --only, or the walk stopped early).", ""]
+    no_window = [f'{s["name"]} ({c})' for c, w in walks.items() for s in w["screens"]
+                 if s["captures"] and not has_window(s)]
+    if broken or no_window:
+        out += ["## Heads-up", ""]
+        if broken:
+            out += ["No self-test in: " + ", ".join(broken) + " (run with --only, or the walk stopped early).", ""]
+        if no_window:
+            out += ["No window, so no picture on the sheets (the app hadn't opened; on a busy Mac it can take minutes): "
+                    + ", ".join(no_window) + ".", ""]
     (run / "report.md").write_text("\n".join(out) + "\n")
     if make_sheets:
         write_sheets(run, walks)

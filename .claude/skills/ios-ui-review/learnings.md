@@ -204,6 +204,12 @@ line of why; the reasoning in full goes here.
 - **Apple's audit hung on the welcome screen, open Duo, dark** (B5 of the
   0.75.0 review): the same screen with `--no-audit` took 156 s. The
   configuration's remaining screens can be walked afterwards with `--only`.
+- **A screen can come up with no window on a busy Mac** (2026-11-29, #412):
+  the self-test on the open Duo took 210 s to open and recorded
+  `window [0, 0, 0, 0]`, which stopped `ui-report.py` (and with it
+  `ui-snapshot.sh` before it filed the set). The report now leaves such a
+  screen off the sheets and names it under Heads-up; walk it again with
+  `--only` if it matters.
 - **Words in a menu's header aren't in the tree:** `picker-menu`'s
   "Connections" header was never found; the stop looks for "Manage
   connections" and scrolls to it. (2026-11-29, #403)

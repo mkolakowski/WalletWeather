@@ -69,7 +69,13 @@ same commit (or session) that introduces it.
 
 ## [Unreleased]
 
-App version: **1.106.0** · Web version: **1.127.0** · Schema version: **44** · iOS version: **0.75.2**
+App version: **1.106.1** · Web version: **1.127.0** · Schema version: **44** · iOS version: **0.75.2**
+
+## [1.106.1] — 2026-11-30
+
+App version: **1.106.1** · Web version: **1.127.0** · Schema version: **44** · iOS version: **0.75.2**
+
+No server change: this release holds the iPhone app's fixes from its UI review before the first TestFlight build with split transactions (iOS 0.75.2, build 624). No database changes.
 
 ### Fixed
 
@@ -3211,7 +3217,8 @@ App version: **1.4.0** · Web version: **1.4.0** · Schema version: **6**
 
 Pre-versioning. See `git log` for history.
 
-[Unreleased]: https://github.com/mkolakowski/walletweather/compare/v1.106.0...HEAD
+[Unreleased]: https://github.com/mkolakowski/walletweather/compare/v1.106.1...HEAD
+[1.106.1]: https://github.com/mkolakowski/walletweather/releases/tag/v1.106.1
 [1.106.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.106.0
 [1.105.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.105.0
 [1.102.0]: https://github.com/mkolakowski/walletweather/releases/tag/v1.102.0

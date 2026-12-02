@@ -357,8 +357,19 @@ def main():
                 f'Type styles: {dict(sorted(survey["fonts"].items(), key=lambda kv: -kv[1]))}', ""]
     no_window = [f'{s["name"]} ({c})' for c, w in walks.items() for s in w["screens"]
                  if s["captures"] and not has_window(s)]
-    if broken or no_window:
+    # The walk names a screen before Apple's audit and clears it after (#408): one left behind hung there.
+    hung = [f'{s["name"]} ({c})' for c, w in walks.items() for s in w["screens"]
+            if any(f["check"] == "audit-hung" for f in s["findings"])]
+    hung += [f'{(run / c / "auditing.txt").read_text().strip()} ({c}, where the configuration stopped)'
+             for c in sorted(p.name for p in run.iterdir() if p.is_dir()) if (run / c / "auditing.txt").exists()]
+    left_out = sorted({s["name"] for w in walks.values() for s in w["screens"] if s.get("auditLeftOut")})
+    if broken or no_window or hung or left_out:
         out += ["## Heads-up", ""]
+        if hung:
+            out += ["Apple's audit never finished on: " + ", ".join(hung)
+                    + ". The walk stopped it and went on; no pictures past the top for that screen. See #408.", ""]
+        if left_out:
+            out += ["Audit left out by Screens.swift on: " + ", ".join(left_out) + " (the reason is on each).", ""]
         if broken:
             out += ["No self-test in: " + ", ".join(broken) + " (run with --only, or the walk stopped early).", ""]
         if no_window:

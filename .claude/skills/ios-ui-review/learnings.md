@@ -201,9 +201,28 @@ line of why; the reasoning in full goes here.
   them didn't compile (`steps:` after `scrolls:`), which `swift test` can't
   catch because it doesn't build the UI tests. Run `ui-walk.sh --only <new
   stop> --no-audit --config iphone.light.large` in the change that adds one.
-- **Apple's audit hung on the welcome screen, open Duo, dark** (B5 of the
-  0.75.0 review): the same screen with `--no-audit` took 156 s. The
-  configuration's remaining screens can be walked afterwards with `--only`.
+- **Apple's audit hangs for good on some screens, and which depends on the
+  day** (B5 of the 0.75.0 review; found 2026-11-30, #408): on the open Duo,
+  dark (iOS 27.1 simulator), the contrast audit never finished on the
+  widgets gallery (every time) and on the Calendar with the date on Nov 30
+  (not on Dec 1). No single view sets it off: taking away either of two
+  kinds of small text passes. A screen's picture is written *before* its
+  audit, so the last picture is the screen that hung (B5 first blamed the
+  next one, welcome; its 156 s was the cold first launch every walk pays,
+  135–210 s). Stuck in the audit, the screen doesn't change and quitting
+  the app doesn't free it; stopping xcodebuild there can leave the
+  simulator stuck. Since #408 the walk names the
+  screen in `auditing.txt` while its audit runs; past `WW_UI_AUDIT_LIMIT`
+  (240 s) `ui-walk.sh` stops it, quits the test runner and the app and
+  goes on from the next screen (`WW_UI_RESUME_AFTER`), and the report
+  names it. Quitting is enough: a full simulator restart there left the
+  accessibility service unreachable (`kAXErrorServerNotFound`) after an
+  11-minute launch, so a restart is only the fallback for a resume that
+  can't start.
+  `Screen.noAudit` leaves the audit out on `widgets`, a Debug stand-in.
+  To narrow a hang: a watchdog, the screen alone (`--only 'name$'`),
+  `WW_UI_TODAY` pinned to the day it hung, then switches read from
+  `WW_UI_ENV` in a scratch worktree, a few minutes a try.
 - **A screen can come up with no window on a busy Mac** (2026-11-29, #412):
   the self-test on the open Duo took 210 s to open and recorded
   `window [0, 0, 0, 0]`, which stopped `ui-report.py` (and with it

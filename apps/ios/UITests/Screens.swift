@@ -40,9 +40,13 @@ struct Screen {
     var shows: String?
     /// Checks this screen is known to trip for a good reason, each with it.
     var expected: [String: String] = [:]
+    /// Why Apple's audit is left out on this screen, when it is: for a Debug
+    /// stand-in that no person sees, where the audit has been seen to hang
+    /// (#408). Nil: the audit runs as the configuration says.
+    var noAudit: String?
 
     init(_ name: String, _ household: Household = .demo, _ settings: [String: String] = [:], shows: String? = nil,
-         steps: [Step] = [], scrolls: Bool = true, expected: [String: String] = [:]) {
+         steps: [Step] = [], scrolls: Bool = true, expected: [String: String] = [:], noAudit: String? = nil) {
         self.name = name
         self.household = household
         self.settings = settings
@@ -50,6 +54,7 @@ struct Screen {
         self.steps = steps
         self.scrolls = scrolls
         self.expected = expected
+        self.noAudit = noAudit
     }
 }
 
@@ -126,7 +131,8 @@ extension Screen {
         Screen("locked-demo", .asGiven, ["WW_DEBUG_LOCKED_DEMO": "1", "WW_DEBUG_CONNECTIONS": "sample", "WW_DEBUG_PLACE": "dashboard"], shows: "Dashboard", scrolls: false),
         Screen("shortcut-table", .demo, ["WW_DEBUG_PLACE": "forecast", "WW_DEBUG_SHORTCUTS": "1"], shows: "Keyboard shortcuts"),
         Screen("widgets", .demo, ["WW_DEBUG_PLACE": "dashboard", "WW_DEBUG_WIDGETS": "amounts"], shows: "With amounts", steps: [.wait(3)],
-               expected: ["off-edge": "The Debug gallery scrolls sideways, one widget size after another."]),
+               expected: ["off-edge": "The Debug gallery scrolls sideways, one widget size after another."],
+               noAudit: "A Debug gallery of the widgets' faces, which a person sees on the Home Screen, not here; Apple's audit never finished on it on the open Duo, dark, with its Home Screen and lock-screen faces together (#408)."),
 
         // The first screens.
         Screen("welcome", .asGiven, ["WW_DEBUG_WELCOME": "1"], shows: "How would you like to use it?"),

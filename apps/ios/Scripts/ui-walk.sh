@@ -32,6 +32,10 @@
 #
 # WW_UI_TODAY=2026-11-15T10:00 in front pins the app's date and clock (#352);
 # WW_UI_ENV=NAME=value,NAME=value adds launch settings to every screen's.
+# WW_UI_AUDIT_LIMIT=240: a screen whose audit runs longer (seconds) counts as
+# hung: the walk stops it, quits the test runner and the app and goes on from
+# the next screen (a simulator restart only if that can't start), and the
+# report names it (#408).
 #
 # It holds mkplus's simulator lock (with-simulator.sh) for the whole run, so
 # other sessions wait rather than have their simulator shut down half way. The
@@ -49,6 +53,7 @@ duo=${DUO_UDID:-C22FEE5F-91EA-457F-8428-29304CD86498}
 dd="$ios/build/sim-dd"
 
 mode=standard
+audit_limit=${WW_UI_AUDIT_LIMIT:-240}   # seconds in one screen's audit before it counts as hung (#408)
 only=""
 audit=1
 build=1
@@ -63,7 +68,7 @@ while [ $# -gt 0 ]; do
         --no-audit) audit=0 ;;
         --no-build) build=0 ;;
         --locked) locked=1; run=$2; shift ;;
-        -h|--help) sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,38p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "ui-walk: don't know '$1' (try --help)" >&2; exit 64 ;;
     esac
     shift
@@ -199,25 +204,72 @@ for config in "${configs[@]}"; do
     mkdir -p "$run/$config"
     began=$(date +%s)
     printf 'ui-walk: %-26s %-6s ' "$config" "$depth"
-    for attempt in 1 2; do
-        # A first attempt that stopped may have left the simulator started again in its own pose: set it again (#393).
-        if [ "$attempt" = 2 ]; then
+    # Apple's audit can hang for good on a screen, depending on what's on it that day (#408). The walk
+    # names the screen in auditing.txt while its audit runs; one named for longer than the limit is
+    # stopped and the walk goes on from the next screen.
+    marker="$run/$config/auditing.txt"
+    resume=""
+    hung=()
+    nothing=0
+    restarted=""   # the resume a full simulator restart has been spent on
+    last() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["screens"][-1]["name"])' "$run/$config/walk.json" 2>/dev/null || true; }
+    while :; do
+        # After a stop, set the simulator's pose again (#393): it may have started in its own.
+        if [ -n "$resume" ] || [ "$nothing" -gt 0 ]; then
             boot "$udid"
             if [ -n "$want" ]; then SIMULATOR_UDID=$duo "$duo_set" "$want" >/dev/null || true; fi
         fi
+        rm -f "$marker"
         env TEST_RUNNER_WW_UI_OUT="$run" TEST_RUNNER_WW_UI_CONFIG="$config" TEST_RUNNER_WW_UI_LOOK="$look" \
             TEST_RUNNER_WW_UI_TEXT="$text" TEST_RUNNER_WW_UI_DATES="$([ "$extra" = iso ] && echo iso || echo short)" \
             TEST_RUNNER_WW_UI_ONLY="$only" TEST_RUNNER_WW_UI_TREE="${WW_UI_TREE:-0}" TEST_RUNNER_WW_UI_TODAY="${WW_UI_TODAY:-}" \
-            TEST_RUNNER_WW_UI_ENV="${WW_UI_ENV:-}" \
+            TEST_RUNNER_WW_UI_ENV="${WW_UI_ENV:-}" TEST_RUNNER_WW_UI_RESUME_AFTER="$resume" \
             TEST_RUNNER_WW_UI_AUDIT="$kinds" TEST_RUNNER_WW_UI_SCROLL="$stops" TEST_RUNNER_WW_UI_ROTATE="$turn" \
             xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$udid" \
                 $([ "$only" = use ] || echo "-only-testing:WalletWeatherUITests/WalkTests/testWalk") \
                 $( { [ "$only" = use ] || { [ "$use" = 1 ] && [ -z "$only" ]; }; } && echo "-only-testing:WalletWeatherUITests/WalkTests/testUse") \
                 -collect-test-diagnostics never -test-timeouts-enabled YES \
                 -default-test-execution-time-allowance 3600 -maximum-test-execution-time-allowance 3600 \
-                >"$run/$config/xcodebuild.log" 2>&1 && outcome=ran || outcome="FAILED (see $config/xcodebuild.log)"
+                >>"$run/$config/xcodebuild.log" 2>&1 &
+        test=$!
+        stuck=""
+        while kill -0 "$test" 2>/dev/null; do
+            if [ -f "$marker" ] && [ $(( $(date +%s) - $(stat -f %m "$marker") )) -ge "$audit_limit" ]; then
+                stuck=$(cat "$marker")
+                kill -TERM "$test" 2>/dev/null || true
+                for _ in $(seq 30); do kill -0 "$test" 2>/dev/null || break; sleep 1; done
+                kill -KILL "$test" 2>/dev/null || true
+                break
+            fi
+            sleep 5
+        done
+        wait "$test" && outcome=ran || outcome="FAILED (see $config/xcodebuild.log)"
+        if [ -n "$stuck" ]; then
+            hung+=("$stuck")
+            resume=$stuck
+            rm -f "$marker"
+            # Gently first: quit the test runner and the app, and go on without a restart (#408).
+            xcrun simctl terminate "$udid" net.iptater.walletweather.uitests.xctrunner >/dev/null 2>&1 || true
+            xcrun simctl terminate "$udid" net.iptater.walletweather >/dev/null 2>&1 || true
+            sleep 5
+            [ ${#hung[@]} -lt 5 ] && continue
+            outcome="stopped after ${#hung[@]} hung audits"
+            break
+        fi
+        # A resumed run that got nowhere (the app couldn't be reached): start the simulator again,
+        # give it a minute to settle, and try that resume once more (#408).
+        if [ -n "$resume" ] && [ "$restarted" != "$resume" ] && [ "$outcome" != ran ] && [ "$(last)" = "$resume" ]; then
+            restarted=$resume
+            xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
+            booted=""
+            boot "$udid"
+            sleep 60
+            continue
+        fi
         [ -f "$run/$config/walk.json" ] || [ -f "$run/$config/use.json" ] && break
-        [ "$attempt" = 1 ] && printf 'nothing written, trying once more… ' || true
+        nothing=$((nothing + 1))
+        [ "$nothing" -ge 2 ] && break
+        printf 'nothing written, trying once more… '
     done
     if [ -f "$run/$config/walk.json" ]; then
         python3 - "$run/$config/walk.json" <<'EOF'
@@ -230,6 +282,7 @@ EOF
     else
         printf 'nothing written, '
     fi
+    if [ ${#hung[@]} -gt 0 ]; then printf "audit hung on %s and the walk went on, " "$(IFS=,; echo "${hung[*]}")"; fi
     echo "$(( $(date +%s) - began )) s, $outcome"
     names+=("{\"name\": \"$config\", \"depth\": \"$depth\", \"seconds\": $(( $(date +%s) - began ))}")
 done

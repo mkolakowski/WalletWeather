@@ -23,6 +23,9 @@ import XCTest
 ///   the slow part.
 /// - `WW_UI_SCROLL`: how many screenfuls down to go on each screen (0 for the top only).
 /// - `WW_UI_ROTATE=1`: also turn the phone on its side on the main pages.
+/// - `WW_UI_RESUME_AFTER`: a screen whose audit hung (#408): `ui-walk.sh`
+///   stopped the run there, and this one adds to its walk.json from the
+///   screen after it.
 @MainActor
 final class WalkTests: XCTestCase {
     struct Options {
@@ -41,6 +44,8 @@ final class WalkTests: XCTestCase {
         let tree: Bool
         /// `WW_UI_ENV=WW_DEBUG_TINT=none,…`: launch settings added to every screen's.
         let extra: [String: String]
+        /// `WW_UI_RESUME_AFTER=calendar`: the screen whose audit hung; the walk goes on from the next (#408).
+        let resumeAfter: String?
 
         init?(_ environment: [String: String]) {
             guard let out = environment["WW_UI_OUT"], !out.isEmpty else { return nil }
@@ -55,6 +60,7 @@ final class WalkTests: XCTestCase {
             rotate = environment["WW_UI_ROTATE"] == "1"
             tree = environment["WW_UI_TREE"] == "1"
             today = environment["WW_UI_TODAY"].flatMap { $0.isEmpty ? nil : $0 }
+            resumeAfter = environment["WW_UI_RESUME_AFTER"].flatMap { $0.isEmpty ? nil : $0 }
             extra = Dictionary((environment["WW_UI_ENV"] ?? "").split(separator: ",").compactMap { pair in
                 let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
                 return parts.count == 2 ? (parts[0], parts[1]) : nil
@@ -94,6 +100,8 @@ final class WalkTests: XCTestCase {
         var findings: [Finding] = []
         /// Checks the table says this screen trips for a reason.
         var expected: [String: String] = [:]
+        /// Why the audit was left out here (`Screen.noAudit`, #408).
+        var auditLeftOut: String?
     }
 
     struct Report: Codable {
@@ -123,12 +131,32 @@ final class WalkTests: XCTestCase {
         report = Report(config: options.config, device: environment["SIMULATOR_DEVICE_NAME"] ?? UIDevice.current.name,
                         system: UIDevice.current.systemVersion, look: options.look ?? "as set", text: options.text,
                         dates: options.dates ?? "as set")
+        // Going on after a hung audit (#408): what the stopped run wrote, then the screen it stopped on.
+        if let hung = options.resumeAfter {
+            if let data = try? Data(contentsOf: options.out.appendingPathComponent(file)),
+               let earlier = try? JSONDecoder().decode(Report.self, from: data) {
+                report = earlier
+            }
+            // Once, though a resumed run that couldn't start is tried again.
+            if report.screens.last?.name != hung {
+                var result = ScreenResult(name: hung)
+                result.findings.append(Finding(check: "audit-hung", level: "note", label: hung, frame: [],
+                                               detail: "Apple's audit never finished here: the walk stopped it and went on from the next screen (#408)."))
+                report.screens.append(result)
+                try write()
+            }
+        }
     }
 
     // MARK: The walk
 
     func testWalk() throws {
+        var skipping = options.resumeAfter != nil
         for screen in Screen.all where options.wants(screen.name) {
+            if skipping {
+                skipping = screen.name != options.resumeAfter
+                continue
+            }
             let started = Date()
             var result = ScreenResult(name: screen.name, expected: screen.expected)
             visit(screen, into: &result)
@@ -367,7 +395,18 @@ final class WalkTests: XCTestCase {
         }
         result.timings["open"] = (Date().timeIntervalSince(opened) * 10).rounded() / 10
 
-        if options.audit != "0" { result.findings += audit() }
+        if options.audit != "0" {
+            if let why = screen.noAudit {
+                result.auditLeftOut = why
+            } else {
+                // Named before it starts: Apple's audit has hung for good on a screen (#408), and the
+                // picture is already written by then, so without this the next screen got the blame.
+                let marker = options.out.appendingPathComponent("auditing.txt")
+                try? screen.name.write(to: marker, atomically: true, encoding: .utf8)
+                result.findings += audit()
+                try? FileManager.default.removeItem(at: marker)
+            }
+        }
         lap("audit")
 
         if screen.scrolls, options.scroll > 0 { scrollThrough(screen.name, from: state, into: &result) }

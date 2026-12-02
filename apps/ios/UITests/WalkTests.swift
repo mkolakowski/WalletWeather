@@ -603,6 +603,81 @@ final class WalkTests: XCTestCase {
         return nil
     }
 
+    /// The large scrolling areas on screen, for `.scrollTo` (#414).
+    struct ScrollLook {
+        /// Right to left, one per place (a list and the scroll view around it are one area).
+        var areas: [CGRect] = []
+        /// The area that holds the target, or is nearest it, when the tree already has it off screen.
+        var holder: CGRect?
+        /// Where a drag has to start above: a bar along the bottom, or a keyboard.
+        var barTop: CGFloat = .greatestFiniteMagnitude
+        var window: CGRect = .zero
+        var texts: [(String, CGRect)] = []
+        /// What's in an area, as one string: the same twice means a drag didn't move it.
+        func showing(_ area: CGRect) -> String {
+            texts.filter { area.intersects($0.1) }.map { "\($0.0)@\(Int($0.1.minY))" }.joined(separator: "|")
+        }
+    }
+
+    private func scrollAreas(toward label: String) -> ScrollLook {
+        var look = ScrollLook()
+        guard let snapshot = try? app.snapshot() else { return look }
+        let window = Checks.window(of: snapshot)
+        look.barTop = window.maxY
+        look.window = window
+        var scrollers: [CGRect] = []
+        var targets: [CGRect] = []
+        func walk(_ element: XCUIElementSnapshot) {
+            let frame = element.frame
+            if frame.width > 0, frame.height > 0 {
+                switch element.elementType {
+                case .scrollView, .table, .collectionView:
+                    scrollers.append(frame.intersection(window))
+                case .tabBar where frame.width > frame.height && frame.midY > window.midY, .keyboard where frame.midY > window.midY:
+                    look.barTop = min(look.barTop, frame.minY)
+                case .staticText:
+                    if frame.intersects(window) { look.texts.append((element.label, frame)) }
+                default: break
+                }
+                if element.label == label || element.identifier == label || element.label.hasPrefix(label) { targets.append(frame) }
+            }
+            for child in element.children { walk(child) }
+        }
+        walk(snapshot)
+        // Smallest first: a wrapper the size of the window would otherwise stand in for both panes, and its middle is the hinge.
+        for frame in scrollers.sorted(by: { $0.width * $0.height < $1.width * $1.height })
+        where !frame.isNull && frame.height >= window.height * 0.3 && frame.width >= window.width * 0.25 {
+            if look.areas.contains(where: { $0.intersection(frame).width > min($0.width, frame.width) * 0.6 }) { continue }
+            look.areas.append(frame)
+        }
+        look.areas.sort { $0.midX > $1.midX }
+        // The nearest area to where the target is, in the tree but off screen (below, usually).
+        func distance(_ point: CGPoint, _ area: CGRect) -> CGFloat {
+            hypot(max(area.minX - point.x, 0, point.x - area.maxX), max(area.minY - point.y, 0, point.y - area.maxY))
+        }
+        if let target = targets.first {
+            let middle = CGPoint(x: target.midX, y: target.midY)
+            look.holder = look.areas.min { distance(middle, $0) < distance(middle, $1) }
+        }
+        return look
+    }
+
+    /// The scrolling element that shows as this area: the area itself, not a wrapper that holds it and the other pane.
+    private func scroller(at area: CGRect, in window: CGRect) -> XCUIElement? {
+        for type in [XCUIElement.ElementType.collectionView, .scrollView, .table] {
+            let matches = app.descendants(matching: type)
+            for index in 0..<min(matches.count, 12) {
+                let element = matches.element(boundBy: index)
+                guard element.exists else { continue }
+                let shows = element.frame.intersection(window)
+                if abs(shows.minX - area.minX) < 4, abs(shows.maxX - area.maxX) < 4, abs(shows.minY - area.minY) < 4, abs(shows.maxY - area.maxY) < 4 {
+                    return element
+                }
+            }
+        }
+        return nil
+    }
+
     /// Does the step; says what went wrong, or nil.
     private func perform(_ step: Screen.Step) -> String? {
         switch step {
@@ -622,14 +697,47 @@ final class WalkTests: XCTestCase {
             if case .tapIfThere = step { return nil }
             return "Nothing to tap called \"\(label)\"."
         case let .scrollTo(label):
-            for _ in 0..<6 {
+            // A drag in the area that holds the target, not the first list in the tree: open, the Duo's
+            // first list is the left pane, and an editor open on the right never moved (#414).
+            var turn = 0          // which area to try when the tree doesn't have the target yet
+            var stuck: String?     // what that area showed before the last drag
+            var tried: [String] = []
+            for _ in 0..<8 {
                 if find(label) != nil { return nil }
-                // A flick on the page's list: the first one in the tree, which is the left half on the open Duo (#392).
-                let list = app.collectionViews.element(boundBy: 0)
-                if list.exists { list.swipeUp(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+                let look = scrollAreas(toward: label)
+                guard !look.areas.isEmpty else { app.swipeUp(velocity: .slow); Thread.sleep(forTimeInterval: 0.5); continue }
+                let area: CGRect
+                if let held = look.holder {
+                    area = held
+                } else {
+                    // Right pane before left; an area that didn't move at the last drag is at its end.
+                    if look.showing(look.areas[turn % look.areas.count]) == stuck { turn += 1 }
+                    area = look.areas[turn % look.areas.count]
+                    stuck = look.showing(area)
+                }
+                let top = area.minY + area.height * 0.15
+                let bottom = min(area.minY + area.height * 0.85, look.barTop - 30)
+                guard bottom - top > 80 else { turn += 1; continue }
+                let note = "\(look.holder == nil ? "" : "toward ")\(Int(area.minX))–\(Int(area.maxX))"
+                if !tried.contains(note) { tried.append(note) }
+                // Placed on the area's own element: on the open Duo the app's frame is portrait under a landscape
+                // window, so a point counted from the app's corner lands somewhere else and nothing moves.
+                let from: XCUICoordinate, to: XCUICoordinate
+                if let element = scroller(at: area, in: look.window) {
+                    let frame = element.frame
+                    func point(_ y: CGFloat) -> XCUICoordinate {
+                        element.coordinate(withNormalizedOffset: CGVector(dx: (area.midX - frame.minX) / frame.width, dy: (y - frame.minY) / frame.height))
+                    }
+                    (from, to) = (point(bottom), point(top))
+                } else {
+                    let origin = app.coordinate(withNormalizedOffset: .zero)
+                    (from, to) = (origin.withOffset(CGVector(dx: area.midX, dy: bottom)), origin.withOffset(CGVector(dx: area.midX, dy: top)))
+                }
+                from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
                 Thread.sleep(forTimeInterval: 0.5)
             }
-            return find(label) != nil ? nil : "Nothing scrolled into view called \"\(label)\"."
+            return find(label) != nil ? nil
+                : "Nothing scrolled into view called \"\(label)\" (dragged x \(tried.isEmpty ? "nothing" : tried.joined(separator: ", ")))."
         case let .type(text):
             app.typeText(text)
             return nil

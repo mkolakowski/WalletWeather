@@ -81,12 +81,19 @@ line of why; the reasoning in full goes here.
   the element tree, not the picture. The walk now takes every screen and
   keeps the one the size of the app's window. Look at one picture from each
   configuration as soon as it lands. (2026-11-25, #346)
-- **`scrollTo` on the open Duo scrolls the left pane** (2026-11-29, #403):
-  with an editor open on the right (the line editor, `local-backup`'s page,
-  the sign-in's other ways), the step moves the list on the left and never
-  finds its target. The closed Duo and the iPhone are fine. Until the step
-  can pick a pane, a stop that needs to scroll on the open Duo reports
-  `step-failed` there; read its pictures as the page's top.
+- **`scrollTo` scrolls the pane that holds its target** (2026-11-29, #403;
+  fixed 2026-12-02, #414): it used to flick the first list in the tree,
+  which on the open Duo is the left pane, so with an editor open on the
+  right (the line editor, `local-backup`'s page, the sign-in's other ways)
+  it never found its target and reported `step-failed`, plus false bugs on
+  `line-editor-split`. Now it drags the large scrolling area nearest the
+  target when the tree already has it off screen, and otherwise tries each
+  area right pane first, moving on when one stops moving. The drag is placed
+  on the area's own element: open, the Duo's app frame is portrait under a
+  landscape window, so a point counted from the app's corner
+  (`app.coordinate(withNormalizedOffset: .zero)`) lands elsewhere and moves
+  nothing. A `step-failed` from `scrollTo` now says which areas it dragged
+  and means the target really isn't there.
 - **The CSV preview** can be opened by hand under the lock: copy a file into
   the app's data container's `Documents` (`simctl get_app_container … data`)
   and launch with `SIMCTL_CHILD_WW_DEBUG_LOCAL=sample` and

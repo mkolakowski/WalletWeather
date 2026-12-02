@@ -81,7 +81,7 @@
       "short": "UI review 0.75.0",
       "title": "iOS UI review: 0.75.0",
       "about": "The standard walk before the first TestFlight build with split transactions: five bugs (three on the new split screens) and three inconsistencies, each with today beside the proposal.",
-      "updated": "2026-11-29",
+      "updated": "2026-12-01",
       "issue": 403,
       "group": "reviews"
     },

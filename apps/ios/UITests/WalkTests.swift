@@ -549,15 +549,13 @@ final class WalkTests: XCTestCase {
         // A bar along the bottom, or a keyboard, is where a drag has to start above. (Open, the Duo's bar is along the top: not in the way.)
         let barTop = start.seen.filter { (($0.type == .tabBar && $0.frame.width > $0.frame.height) || $0.type == .keyboard) && $0.frame.midY > window.midY }
             .map(\.frame.minY).min() ?? window.maxY
-        let origin = app.coordinate(withNormalizedOffset: .zero)
         for (index, region) in regions.sorted(by: { $0.minX < $1.minX }).enumerated() {
             var before = Checks.signature(start.seen.filter { $0.frame.intersects(region) })
             for stop in 1...max(1, options.scroll) {
                 let top = region.minY + region.height * 0.15
                 let bottom = min(region.minY + region.height * 0.85, barTop - 30)
                 guard bottom - top > 80 else { break }
-                let from = origin.withOffset(CGVector(dx: region.midX, dy: bottom))
-                let to = origin.withOffset(CGVector(dx: region.midX, dy: top))
+                let (from, to) = dragPoints(in: region, window: window, fromY: bottom, toY: top)
                 from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
                 let state = settle(timeout: 5)
                 guard app.state == .runningForeground else {
@@ -678,6 +676,21 @@ final class WalkTests: XCTestCase {
         return nil
     }
 
+    /// The two ends of a vertical drag through an area, in window points. Placed on the area's own element:
+    /// on the open Duo the app's frame is portrait under a landscape window, so a point counted from the
+    /// app's corner lands somewhere else and nothing moves (#414, #415).
+    private func dragPoints(in area: CGRect, window: CGRect, fromY: CGFloat, toY: CGFloat) -> (XCUICoordinate, XCUICoordinate) {
+        if let element = scroller(at: area, in: window) {
+            let frame = element.frame
+            func point(_ y: CGFloat) -> XCUICoordinate {
+                element.coordinate(withNormalizedOffset: CGVector(dx: (area.midX - frame.minX) / frame.width, dy: (y - frame.minY) / frame.height))
+            }
+            return (point(fromY), point(toY))
+        }
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        return (origin.withOffset(CGVector(dx: area.midX, dy: fromY)), origin.withOffset(CGVector(dx: area.midX, dy: toY)))
+    }
+
     /// Does the step; says what went wrong, or nil.
     private func perform(_ step: Screen.Step) -> String? {
         switch step {
@@ -722,17 +735,7 @@ final class WalkTests: XCTestCase {
                 if !tried.contains(note) { tried.append(note) }
                 // Placed on the area's own element: on the open Duo the app's frame is portrait under a landscape
                 // window, so a point counted from the app's corner lands somewhere else and nothing moves.
-                let from: XCUICoordinate, to: XCUICoordinate
-                if let element = scroller(at: area, in: look.window) {
-                    let frame = element.frame
-                    func point(_ y: CGFloat) -> XCUICoordinate {
-                        element.coordinate(withNormalizedOffset: CGVector(dx: (area.midX - frame.minX) / frame.width, dy: (y - frame.minY) / frame.height))
-                    }
-                    (from, to) = (point(bottom), point(top))
-                } else {
-                    let origin = app.coordinate(withNormalizedOffset: .zero)
-                    (from, to) = (origin.withOffset(CGVector(dx: area.midX, dy: bottom)), origin.withOffset(CGVector(dx: area.midX, dy: top)))
-                }
+                let (from, to) = dragPoints(in: area, window: look.window, fromY: bottom, toY: top)
                 from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .default, thenHoldForDuration: 0.3)
                 Thread.sleep(forTimeInterval: 0.5)
             }

@@ -131,7 +131,7 @@
       "short": "Roadmap",
       "title": "Roadmap",
       "about": "The ledger of ideas: what's done, what's planned and what's waiting, by its number.",
-      "updated": "2026-11-28",
+      "updated": "2026-12-04",
       "issue": 351,
       "group": "project"
     },
@@ -141,7 +141,7 @@
       "short": "Plans",
       "title": "Plans",
       "about": "Every plan and where each of its phases stands: built, released, waiting on a check, or open.",
-      "updated": "2026-11-29",
+      "updated": "2026-12-04",
       "issue": 351,
       "group": "project"
     },
@@ -161,7 +161,7 @@
       "short": "Waiting on you",
       "title": "Waiting on you",
       "about": "What only you can do: checks to make on the phone, questions left open in a plan, and issues that wait for a look.",
-      "updated": "2026-11-30",
+      "updated": "2026-12-04",
       "issue": 351,
       "group": "project"
     }

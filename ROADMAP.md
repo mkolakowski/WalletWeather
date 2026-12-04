@@ -389,6 +389,14 @@ outside the app, so each starts with a privacy question: what shows while
 the phone is locked. Item 6 is the server's side of reminders. From the
 same review. **Effort: medium each.**
 
+### 40. AI tag suggestions, local or third-party
+A language model suggests a tag for a transaction no auto-tag rule tagged:
+one running on your own hardware (Ollama as an optional Compose service,
+CPU-only on amd64 and arm64) or a third-party AI provider the operator
+chooses. Off by default, opt-in per user, suggestions reviewed before they
+count. Planned 2026-12-04 in [`Plans/ai-tags.md`](Plans/ai-tags.md) (#422),
+starting with a benchmark of small models on CPU (#417). **Effort: large.**
+
 ---
 
 ## What's already in good shape (don't re-prioritize these)

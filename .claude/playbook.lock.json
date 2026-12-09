@@ -180,8 +180,8 @@
     "simulator-lock": {
       "decision": "take",
       "group": "platform",
-      "source_hash": "b684c026d5eb",
-      "written_hash": "11562abdbc32"
+      "source_hash": "e24e25497f9d",
+      "written_hash": "d1c60663099d"
     },
     "settings-toggle": {
       "decision": "take",

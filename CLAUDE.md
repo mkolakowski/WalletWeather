@@ -611,7 +611,7 @@ Why: every published image then matches a version someone decided to put
 out, and `latest` never points at work in progress.
 <!-- playbook:end build-on-release -->
 
-<!-- playbook:begin simulator-lock 1.14.2 -->
+<!-- playbook:begin simulator-lock 1.21.0 -->
 ## One simulator at a time
 
 Several sessions can work in this repo, and two simulator or emulator jobs at
@@ -622,8 +622,16 @@ once can bring the machine to a crawl.
   every session, waits its turn, shuts down other simulators, adds a time
   limit per test and skips long diagnostics on failure. A PreToolUse hook can
   refuse simulator commands run without it.
+- Every repo on the machine uses the same lock path, so jobs from different
+  projects wait for each other too.
 - Use the one designated simulator; don't boot others, except in a documented
   flow (screenshots) that takes them one at a time.
+- Shut simulators down when idle: as a job lets go of the lock, the wrapper
+  starts a detached timer (about ten minutes, with a setting to change or
+  turn it off). If no job has used the lock when it fires and Simulator.app
+  isn't open, it takes the lock, shuts every simulator down and lets go. The
+  next job boots the simulator again. mkplus's wrapper does this
+  (`SIMULATOR_IDLE_SHUTDOWN`, default 600 seconds; 0 turns it off; #423).
 - Keep the disk from filling: know which caches grow back and clear them.
   Under 8 GB free, clear those caches without asking and say so; anything
   else in the build folder may be another session's work, so ask first. On
@@ -631,7 +639,8 @@ once can bring the machine to a crawl.
   external drive, use `/offload-to-drive`: simulators can't follow, and a
   simulator app reads the drive only once macOS has been allowed to.
 
-Why: two simulator jobs at once have brought the machine to a crawl.
+Why: two simulator jobs at once have brought the machine to a crawl, and an
+idle booted simulator held about 7 GB of memory and most of a core.
 <!-- playbook:end simulator-lock -->
 
 <!-- playbook:begin settings-toggle 1.14.2 -->

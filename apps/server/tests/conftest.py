@@ -85,9 +85,25 @@ def real_bcrypt_cost(monkeypatch):
 
 @pytest.fixture(scope="session")
 def app_started():
-    """Run the app's startup (database setup) once for the whole run."""
-    with TestClient(app):
-        yield app
+    """Run the app's startup (database setup) once for the whole run.
+
+    Without its background loops (#399): the mail scheduler woke every minute
+    and checked whatever mailbox was due in the shared test database, so a
+    tick that landed mid-test changed what that test saw. Tests call the
+    loops' work (run_due_mail_checks, run_due_bank_syncs, ...) themselves.
+    """
+    from app import main
+    loops = ("_backup_scheduler_loop", "_bank_scheduler_loop",
+             "_mail_scheduler_loop", "_demo_reset_scheduler_loop")
+    saved = {name: getattr(main, name) for name in loops}
+    for name in loops:
+        setattr(main, name, lambda: None)
+    try:
+        with TestClient(app):
+            yield app
+    finally:
+        for name, loop in saved.items():
+            setattr(main, name, loop)
 
 
 @pytest.fixture

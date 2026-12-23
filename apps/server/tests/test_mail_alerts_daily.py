@@ -122,6 +122,14 @@ def test_a_failure_is_recorded_and_retried_at_the_interval(ready, ms):
     assert [(r["added"], bool(r["error"])) for r in log] == [(1, False), (0, True)]
 
 
+def test_no_scheduler_loop_runs_in_the_tests(app_started):
+    """The loops would check mailboxes behind a test's back (#399): conftest's
+    app_started starts the app without them."""
+    import threading
+    running = [getattr(getattr(t, "_target", None), "__name__", "") for t in threading.enumerate()]
+    assert not [n for n in running if n.endswith("_scheduler_loop")], running
+
+
 def test_one_users_failure_doesnt_stop_the_others(app_started, ms, switched_on):
     users = []
     for _ in range(2):

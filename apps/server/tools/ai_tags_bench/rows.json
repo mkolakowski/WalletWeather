@@ -1,0 +1,1500 @@
+{
+ "about": "Made-up bank rows for the ai-tags benchmark (#417). Every merchant is invented; no real data. Each row's first tag is its main tag (one of the default categories); any others are the extra tags.",
+ "main_tags": [
+  "Groceries",
+  "Dining",
+  "Transportation",
+  "Utilities",
+  "Rent/Mortgage",
+  "Insurance",
+  "Healthcare",
+  "Entertainment",
+  "Shopping",
+  "Subscriptions",
+  "Income",
+  "Savings",
+  "Other"
+ ],
+ "extra_tags": [
+  "Reimbursable",
+  "Vacation",
+  "Kids",
+  "Pets"
+ ],
+ "rows": [
+  {
+   "id": 1,
+   "description": "POS DEBIT FRESHWAY MARKET #0412 DAYTON OH",
+   "amount": -87.42,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 2,
+   "description": "GREENLEAF ORGANIC GROCER 03/14",
+   "amount": -54.91,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 3,
+   "description": "BULKBARN WAREHOUSE CLUB #118",
+   "amount": -142.33,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 4,
+   "description": "CHECKCARD 0315 CORNER FOOD MART",
+   "amount": -12.67,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 5,
+   "description": "HILLTOP FARMERS CO-OP",
+   "amount": -33.1,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 6,
+   "description": "PYMT*FRESHBOX MEAL KIT",
+   "amount": -69.99,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 7,
+   "description": "SAVEMORE FOODS 2231",
+   "amount": -118.05,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 8,
+   "description": "ASIAN SUPERMARKET 88 COLUMBUS",
+   "amount": -46.2,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 9,
+   "description": "DAILY HARVEST GROCERY ONLINE ORDER",
+   "amount": -76.48,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 10,
+   "description": "MEADOWBROOK BUTCHER SHOP",
+   "amount": -38.0,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 11,
+   "description": "POS PURCHASE GROCERY OUTLET 55",
+   "amount": -61.12,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 12,
+   "description": "SUNRISE PRODUCE STAND",
+   "amount": -14.0,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 13,
+   "description": "FRESHWAY MARKET #0412 DAYTON OH",
+   "amount": -23.18,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 14,
+   "description": "BULKBARN WAREHOUSE CLUB #118 ONLINE",
+   "amount": -201.77,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 15,
+   "description": "NEIGHBORHOOD DELI & GROCERY",
+   "amount": -17.35,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 16,
+   "description": "POS DEBIT SAVEMORE FOODS 2231 RETURN",
+   "amount": 12.49,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 17,
+   "description": "GREENLEAF ORGANIC GROCER",
+   "amount": -41.6,
+   "tags": [
+    "Groceries"
+   ]
+  },
+  {
+   "id": 18,
+   "description": "ISLAND MARKET GROCERIES KEY WEST FL",
+   "amount": -58.4,
+   "tags": [
+    "Groceries",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 19,
+   "description": "POS DEBIT JOES BURRITO 4821 COLUMBUS OH",
+   "amount": -14.25,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 20,
+   "description": "BEANWORKS COFFEE #22",
+   "amount": -8.5,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 21,
+   "description": "MAPLE STREET DINER",
+   "amount": -32.4,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 22,
+   "description": "PYMT*QUICKBITE DELIVERY",
+   "amount": -27.85,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 23,
+   "description": "CHECKCARD LUIGIS PIZZERIA",
+   "amount": -24.6,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 24,
+   "description": "SAKURA SUSHI BAR",
+   "amount": -58.2,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 25,
+   "description": "THE RUSTY ANCHOR PUB",
+   "amount": -41.75,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 26,
+   "description": "GOLDEN DRAGON TAKEOUT",
+   "amount": -19.3,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 27,
+   "description": "BEANWORKS COFFEE #22",
+   "amount": -5.25,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 28,
+   "description": "DOWNTOWN BAGEL CO",
+   "amount": -11.4,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 29,
+   "description": "FRYDAY BURGERS 0091",
+   "amount": -12.89,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 30,
+   "description": "PYMT*QUICKBITE DELIVERY TIP",
+   "amount": -6.0,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 31,
+   "description": "TACO TRUCK LA ESQUINA",
+   "amount": -9.0,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 32,
+   "description": "STEAKHOUSE 1920 RESERVATION DEPOSIT",
+   "amount": -50.0,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 33,
+   "description": "SMOOTHIE SPOT 14",
+   "amount": -7.95,
+   "tags": [
+    "Dining"
+   ]
+  },
+  {
+   "id": 34,
+   "description": "BEACHSIDE CRAB SHACK MYRTLE BEACH SC",
+   "amount": -64.3,
+   "tags": [
+    "Dining",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 35,
+   "description": "LAKEVIEW RESORT RESTAURANT GATLINBURG TN",
+   "amount": -88.1,
+   "tags": [
+    "Dining",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 36,
+   "description": "CHUCKLES FAMILY FUN PIZZA KIDS PARTY",
+   "amount": -45.2,
+   "tags": [
+    "Dining",
+    "Kids"
+   ]
+  },
+  {
+   "id": 37,
+   "description": "CLIENT LUNCH PYMT*BISTRO 21",
+   "amount": -76.4,
+   "tags": [
+    "Dining",
+    "Reimbursable"
+   ]
+  },
+  {
+   "id": 38,
+   "description": "CONFERENCE CENTER CAFE CHICAGO IL - WORK TRIP",
+   "amount": -18.6,
+   "tags": [
+    "Dining",
+    "Reimbursable"
+   ]
+  },
+  {
+   "id": 39,
+   "description": "POS DEBIT FUELMAX #3310",
+   "amount": -48.7,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 40,
+   "description": "QUICKFUEL STATION 77",
+   "amount": -52.15,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 41,
+   "description": "PYMT*ZIPRIDE TRIP 03/05",
+   "amount": -22.4,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 42,
+   "description": "CITY TRANSIT AUTHORITY FARECARD",
+   "amount": -40.0,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 43,
+   "description": "DOWNTOWN PARKING GARAGE LEVEL 2",
+   "amount": -12.0,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 44,
+   "description": "STATE TOLLWAY AUTO REPLENISH",
+   "amount": -25.0,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 45,
+   "description": "PRECISION AUTO REPAIR",
+   "amount": -386.5,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 46,
+   "description": "QUICK LUBE OIL CHANGE",
+   "amount": -59.99,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 47,
+   "description": "BMV REGISTRATION RENEWAL",
+   "amount": -76.25,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 48,
+   "description": "CITY PARKING METER APP",
+   "amount": -3.75,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 49,
+   "description": "ACH DEBIT AUTOLEND CAR PAYMENT",
+   "amount": -412.0,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 50,
+   "description": "TIRE DEPOT INSTALL",
+   "amount": -612.4,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 51,
+   "description": "FUELMAX #3310",
+   "amount": -61.02,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 52,
+   "description": "REGIONAL RAIL TICKET",
+   "amount": -14.5,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 53,
+   "description": "CARWASH EXPRESS 9",
+   "amount": -12.0,
+   "tags": [
+    "Transportation"
+   ]
+  },
+  {
+   "id": 54,
+   "description": "SKYWAY AIRLINES 0062148 ORLANDO FAMILY TRIP",
+   "amount": -389.2,
+   "tags": [
+    "Transportation",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 55,
+   "description": "RENTACAR ORLANDO INTL AIRPORT",
+   "amount": -244.8,
+   "tags": [
+    "Transportation",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 56,
+   "description": "PYMT*ZIPRIDE TRIP CHICAGO CONF",
+   "amount": -31.2,
+   "tags": [
+    "Transportation",
+    "Reimbursable"
+   ]
+  },
+  {
+   "id": 57,
+   "description": "SKYWAY AIRLINES BUSINESS TRAVEL EXPENSE",
+   "amount": -318.0,
+   "tags": [
+    "Transportation",
+    "Reimbursable"
+   ]
+  },
+  {
+   "id": 58,
+   "description": "ACH DEBIT CITYPOWER ELECTRIC UTIL",
+   "amount": -85.0,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 59,
+   "description": "ONLINE PMT RIVERTOWN WATER & SEWER",
+   "amount": -46.12,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 60,
+   "description": "ACH DEBIT FASTLINK INTERNET",
+   "amount": -59.99,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 61,
+   "description": "NORTHGAS HEATING AUTOPAY",
+   "amount": -72.3,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 62,
+   "description": "RECURRING PMT BRIGHTCELL WIRELESS",
+   "amount": -65.0,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 63,
+   "description": "CITY TRASH & RECYCLING Q1",
+   "amount": -54.0,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 64,
+   "description": "CITYPOWER ELECTRIC UTIL PAPERLESS",
+   "amount": -91.44,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 65,
+   "description": "FASTLINK INTERNET",
+   "amount": -59.99,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 66,
+   "description": "BRIGHTCELL WIRELESS AUTOPAY",
+   "amount": -65.0,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 67,
+   "description": "RIVERTOWN WATER",
+   "amount": -39.8,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 68,
+   "description": "SOLARSHARE COMMUNITY ENERGY",
+   "amount": -22.0,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 69,
+   "description": "PROPANE PLUS DELIVERY",
+   "amount": -180.0,
+   "tags": [
+    "Utilities"
+   ]
+  },
+  {
+   "id": 70,
+   "description": "ACH DEBIT OAKWOOD APARTMENTS RENT",
+   "amount": -1650.0,
+   "tags": [
+    "Rent/Mortgage"
+   ]
+  },
+  {
+   "id": 71,
+   "description": "ONLINE PMT HOMEFIRST MORTGAGE LOAN 0091",
+   "amount": -1422.18,
+   "tags": [
+    "Rent/Mortgage"
+   ]
+  },
+  {
+   "id": 72,
+   "description": "OAKWOOD APARTMENTS LATE FEE",
+   "amount": -50.0,
+   "tags": [
+    "Rent/Mortgage"
+   ]
+  },
+  {
+   "id": 73,
+   "description": "PYMT*RENTPORTAL OAKWOOD APTS",
+   "amount": -1650.0,
+   "tags": [
+    "Rent/Mortgage"
+   ]
+  },
+  {
+   "id": 74,
+   "description": "HOMEFIRST MORTGAGE ESCROW SHORTAGE",
+   "amount": -310.0,
+   "tags": [
+    "Rent/Mortgage"
+   ]
+  },
+  {
+   "id": 75,
+   "description": "MAPLE RIDGE HOA DUES",
+   "amount": -95.0,
+   "tags": [
+    "Rent/Mortgage"
+   ]
+  },
+  {
+   "id": 76,
+   "description": "ACH DEBIT SHIELDPOINT AUTO INS",
+   "amount": -128.4,
+   "tags": [
+    "Insurance"
+   ]
+  },
+  {
+   "id": 77,
+   "description": "GUARDIANLIFE INS PREM",
+   "amount": -42.0,
+   "tags": [
+    "Insurance"
+   ]
+  },
+  {
+   "id": 78,
+   "description": "SAFEHAVEN RENTERS INSURANCE",
+   "amount": -14.75,
+   "tags": [
+    "Insurance"
+   ]
+  },
+  {
+   "id": 79,
+   "description": "SHIELDPOINT HOME POLICY",
+   "amount": -96.1,
+   "tags": [
+    "Insurance"
+   ]
+  },
+  {
+   "id": 80,
+   "description": "PAWSURE PET INSURANCE",
+   "amount": -38.5,
+   "tags": [
+    "Insurance",
+    "Pets"
+   ]
+  },
+  {
+   "id": 81,
+   "description": "TRAVELSAFE TRIP INSURANCE HAWAII",
+   "amount": -59.0,
+   "tags": [
+    "Insurance",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 82,
+   "description": "UMBRELLA LIABILITY - SHIELDPOINT",
+   "amount": -31.0,
+   "tags": [
+    "Insurance"
+   ]
+  },
+  {
+   "id": 83,
+   "description": "DENTALCARE PLAN PREMIUM",
+   "amount": -24.0,
+   "tags": [
+    "Insurance"
+   ]
+  },
+  {
+   "id": 84,
+   "description": "RIVERSIDE MEDICAL GROUP COPAY",
+   "amount": -40.0,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 85,
+   "description": "CHECKCARD CAREPLUS PHARMACY #551",
+   "amount": -12.99,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 86,
+   "description": "BRIGHTSMILE DENTAL",
+   "amount": -120.0,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 87,
+   "description": "CLEARVIEW EYE CARE",
+   "amount": -210.0,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 88,
+   "description": "URGENT CARE OF DAYTON",
+   "amount": -75.0,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 89,
+   "description": "CAREPLUS PHARMACY #551 RX",
+   "amount": -4.0,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 90,
+   "description": "PEDIATRIC ASSOCIATES COPAY",
+   "amount": -30.0,
+   "tags": [
+    "Healthcare",
+    "Kids"
+   ]
+  },
+  {
+   "id": 91,
+   "description": "LITTLE SPROUTS PEDIATRIC DENTISTRY",
+   "amount": -85.0,
+   "tags": [
+    "Healthcare",
+    "Kids"
+   ]
+  },
+  {
+   "id": 92,
+   "description": "PHYSICAL THERAPY PLUS",
+   "amount": -45.0,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 93,
+   "description": "LABWORKS DIAGNOSTICS",
+   "amount": -62.1,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 94,
+   "description": "MERCY HOSPITAL PATIENT PMT",
+   "amount": -250.0,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 95,
+   "description": "MINDWELL COUNSELING",
+   "amount": -100.0,
+   "tags": [
+    "Healthcare"
+   ]
+  },
+  {
+   "id": 96,
+   "description": "HAPPY TAILS VETERINARY CLINIC",
+   "amount": -186.0,
+   "tags": [
+    "Healthcare",
+    "Pets"
+   ]
+  },
+  {
+   "id": 97,
+   "description": "PAWS & CLAWS ANIMAL HOSPITAL",
+   "amount": -342.5,
+   "tags": [
+    "Healthcare",
+    "Pets"
+   ]
+  },
+  {
+   "id": 98,
+   "description": "GRANDVIEW CINEMAS 12",
+   "amount": -28.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 99,
+   "description": "CITY ZOO ADMISSION FAMILY KIDS",
+   "amount": -54.0,
+   "tags": [
+    "Entertainment",
+    "Kids"
+   ]
+  },
+  {
+   "id": 100,
+   "description": "STRIKEZONE BOWLING",
+   "amount": -36.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 101,
+   "description": "PYMT*TIXHUB CONCERT TICKETS",
+   "amount": -142.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 102,
+   "description": "RIVERFRONT ESCAPE ROOM",
+   "amount": -90.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 103,
+   "description": "STEAMVAULT GAMES PURCHASE",
+   "amount": -19.99,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 104,
+   "description": "CITY ART MUSEUM",
+   "amount": -30.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 105,
+   "description": "LAUGHTRACK COMEDY CLUB",
+   "amount": -40.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 106,
+   "description": "FUNLAND WATER PARK ORLANDO FL",
+   "amount": -186.0,
+   "tags": [
+    "Entertainment",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 107,
+   "description": "WONDERWORLD THEME PARK ORLANDO FL",
+   "amount": -412.0,
+   "tags": [
+    "Entertainment",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 108,
+   "description": "BOUNCE HOUSE KIDS BIRTHDAY PARTY",
+   "amount": -150.0,
+   "tags": [
+    "Entertainment",
+    "Kids"
+   ]
+  },
+  {
+   "id": 109,
+   "description": "MINOR LEAGUE BALLPARK",
+   "amount": -48.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 110,
+   "description": "KARAOKE NIGHT LOUNGE",
+   "amount": -22.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 111,
+   "description": "PYMT*TIXHUB THEATER",
+   "amount": -88.0,
+   "tags": [
+    "Entertainment"
+   ]
+  },
+  {
+   "id": 112,
+   "description": "HARMONS DEPARTMENT STORE #12",
+   "amount": -72.18,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 113,
+   "description": "PYMT*SHOPRIVER ONLINE ORDER",
+   "amount": -34.99,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 114,
+   "description": "HOMEPRO HARDWARE #88",
+   "amount": -57.3,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 115,
+   "description": "TECHSPOT ELECTRONICS",
+   "amount": -249.99,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 116,
+   "description": "THREADS & CO APPAREL",
+   "amount": -64.0,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 117,
+   "description": "DOLLAR DEPOT 442",
+   "amount": -11.15,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 118,
+   "description": "BOOKNOOK BOOKSTORE",
+   "amount": -22.4,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 119,
+   "description": "PYMT*SHOPRIVER RETURN",
+   "amount": 34.99,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 120,
+   "description": "GREENTHUMB GARDEN CENTER",
+   "amount": -48.75,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 121,
+   "description": "TINY TOTS TOY STORE",
+   "amount": -39.99,
+   "tags": [
+    "Shopping",
+    "Kids"
+   ]
+  },
+  {
+   "id": 122,
+   "description": "KIDS CLOSET CHILDRENS CLOTHING",
+   "amount": -58.2,
+   "tags": [
+    "Shopping",
+    "Kids"
+   ]
+  },
+  {
+   "id": 123,
+   "description": "PETPALACE SUPPLY #19",
+   "amount": -46.8,
+   "tags": [
+    "Shopping",
+    "Pets"
+   ]
+  },
+  {
+   "id": 124,
+   "description": "PAWSOME PET FOOD ONLINE",
+   "amount": -62.0,
+   "tags": [
+    "Shopping",
+    "Pets"
+   ]
+  },
+  {
+   "id": 125,
+   "description": "SCHOOL SUPPLY DEPOT BACK TO SCHOOL",
+   "amount": -42.1,
+   "tags": [
+    "Shopping",
+    "Kids"
+   ]
+  },
+  {
+   "id": 126,
+   "description": "SOUVENIR SHOP KEY WEST FL",
+   "amount": -32.0,
+   "tags": [
+    "Shopping",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 127,
+   "description": "DUTY FREE TERMINAL 3 CANCUN",
+   "amount": -78.0,
+   "tags": [
+    "Shopping",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 128,
+   "description": "GIFTWRAP BOUTIQUE",
+   "amount": -27.5,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 129,
+   "description": "FURNITURE BARN",
+   "amount": -699.0,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 130,
+   "description": "MATTRESS DEPOT",
+   "amount": -899.0,
+   "tags": [
+    "Shopping"
+   ]
+  },
+  {
+   "id": 131,
+   "description": "PAPERCLIP OFFICE SUPPLY - WORK EXPENSE",
+   "amount": -86.3,
+   "tags": [
+    "Shopping",
+    "Reimbursable"
+   ]
+  },
+  {
+   "id": 132,
+   "description": "RECURRING PMT STREAMFLIX",
+   "amount": -15.49,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 133,
+   "description": "IRONWORKS GYM MEMBERSHIP",
+   "amount": -39.0,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 134,
+   "description": "TUNESTREAM PREMIUM",
+   "amount": -10.99,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 135,
+   "description": "CLOUDVAULT STORAGE 2TB",
+   "amount": -9.99,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 136,
+   "description": "DAILY GAZETTE DIGITAL SUB",
+   "amount": -12.0,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 137,
+   "description": "PYMT*APPMARKET SUBSCRIPTION",
+   "amount": -4.99,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 138,
+   "description": "YOGA LOFT MONTHLY PASS",
+   "amount": -89.0,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 139,
+   "description": "NEWSWIRE PLUS ANNUAL RENEWAL",
+   "amount": -79.0,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 140,
+   "description": "PLAYNET MONTHLY",
+   "amount": -14.99,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 141,
+   "description": "KIDS READING CLUB MONTHLY BOX",
+   "amount": -24.99,
+   "tags": [
+    "Subscriptions",
+    "Kids"
+   ]
+  },
+  {
+   "id": 142,
+   "description": "WAGGLE DOG TREAT BOX MONTHLY",
+   "amount": -29.0,
+   "tags": [
+    "Subscriptions",
+    "Pets"
+   ]
+  },
+  {
+   "id": 143,
+   "description": "VIDEOMEET PRO MONTHLY - WORK ACCOUNT",
+   "amount": -15.99,
+   "tags": [
+    "Subscriptions",
+    "Reimbursable"
+   ]
+  },
+  {
+   "id": 144,
+   "description": "MEALPLAN APP PREMIUM",
+   "amount": -6.99,
+   "tags": [
+    "Subscriptions"
+   ]
+  },
+  {
+   "id": 145,
+   "description": "ACH CREDIT ACME LOGISTICS PAYROLL",
+   "amount": 2800.0,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 146,
+   "description": "DIRECT DEP ACME LOGISTICS PAYROLL",
+   "amount": 2800.0,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 147,
+   "description": "INTEREST PAYMENT",
+   "amount": 3.12,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 148,
+   "description": "ACH CREDIT IRS TREAS 310 TAX REF",
+   "amount": 1240.0,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 149,
+   "description": "FREELANCE PYMT*PAYLINK DESIGN WORK",
+   "amount": 600.0,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 150,
+   "description": "DIVIDEND CREDIT BROKERAGE",
+   "amount": 18.4,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 151,
+   "description": "CASH BACK REWARD REDEMPTION",
+   "amount": 25.0,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 152,
+   "description": "STATE TAX REFUND",
+   "amount": 312.0,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 153,
+   "description": "ACH CREDIT SIDEGIG DELIVERY EARNINGS",
+   "amount": 184.2,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 154,
+   "description": "DIRECT DEP RIVERSIDE SCHOOL DIST PAYROLL",
+   "amount": 2150.0,
+   "tags": [
+    "Income"
+   ]
+  },
+  {
+   "id": 155,
+   "description": "ONLINE TRANSFER TO SAVINGS ...4471",
+   "amount": -500.0,
+   "tags": [
+    "Savings"
+   ]
+  },
+  {
+   "id": 156,
+   "description": "AUTO TRANSFER TO HIGH YIELD SAVINGS",
+   "amount": -200.0,
+   "tags": [
+    "Savings"
+   ]
+  },
+  {
+   "id": 157,
+   "description": "ACH DEBIT BRIGHTFUTURE 529 COLLEGE PLAN",
+   "amount": -150.0,
+   "tags": [
+    "Savings",
+    "Kids"
+   ]
+  },
+  {
+   "id": 158,
+   "description": "RETIREMENT IRA CONTRIBUTION",
+   "amount": -250.0,
+   "tags": [
+    "Savings"
+   ]
+  },
+  {
+   "id": 159,
+   "description": "ROUNDUP SAVINGS SWEEP",
+   "amount": -6.42,
+   "tags": [
+    "Savings"
+   ]
+  },
+  {
+   "id": 160,
+   "description": "HSA CONTRIBUTION HEALTHSAVE",
+   "amount": -100.0,
+   "tags": [
+    "Savings"
+   ]
+  },
+  {
+   "id": 161,
+   "description": "VACATION FUND TRANSFER",
+   "amount": -100.0,
+   "tags": [
+    "Savings",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 162,
+   "description": "EMERGENCY FUND TRANSFER",
+   "amount": -300.0,
+   "tags": [
+    "Savings"
+   ]
+  },
+  {
+   "id": 163,
+   "description": "ATM WITHDRAWAL 0412 MAIN ST",
+   "amount": -60.0,
+   "tags": [
+    "Other"
+   ]
+  },
+  {
+   "id": 164,
+   "description": "MONTHLY SERVICE FEE",
+   "amount": -12.0,
+   "tags": [
+    "Other"
+   ]
+  },
+  {
+   "id": 165,
+   "description": "PEERPAY TO M JONES",
+   "amount": -40.0,
+   "tags": [
+    "Other"
+   ]
+  },
+  {
+   "id": 166,
+   "description": "CHECK 1043",
+   "amount": -125.0,
+   "tags": [
+    "Other"
+   ]
+  },
+  {
+   "id": 167,
+   "description": "FOREIGN TRANSACTION FEE",
+   "amount": -2.31,
+   "tags": [
+    "Other"
+   ]
+  },
+  {
+   "id": 168,
+   "description": "OVERDRAFT FEE",
+   "amount": -35.0,
+   "tags": [
+    "Other"
+   ]
+  },
+  {
+   "id": 169,
+   "description": "HAPPY PAWS DOG BOARDING",
+   "amount": -180.0,
+   "tags": [
+    "Other",
+    "Pets"
+   ]
+  },
+  {
+   "id": 170,
+   "description": "BRIGHT BEGINNINGS DAYCARE",
+   "amount": -980.0,
+   "tags": [
+    "Other",
+    "Kids"
+   ]
+  },
+  {
+   "id": 171,
+   "description": "LITTLE STARS DANCE ACADEMY TUITION",
+   "amount": -120.0,
+   "tags": [
+    "Other",
+    "Kids"
+   ]
+  },
+  {
+   "id": 172,
+   "description": "PETGROOM SALON",
+   "amount": -65.0,
+   "tags": [
+    "Other",
+    "Pets"
+   ]
+  },
+  {
+   "id": 173,
+   "description": "CITY ANIMAL LICENSE DOG",
+   "amount": -20.0,
+   "tags": [
+    "Other",
+    "Pets"
+   ]
+  },
+  {
+   "id": 174,
+   "description": "COMMUNITY CHURCH DONATION",
+   "amount": -50.0,
+   "tags": [
+    "Other"
+   ]
+  },
+  {
+   "id": 175,
+   "description": "POSTALPLUS SHIPPING",
+   "amount": -14.2,
+   "tags": [
+    "Other"
+   ]
+  },
+  {
+   "id": 176,
+   "description": "PRINTPOINT BUSINESS CENTER - CLIENT HANDOUTS",
+   "amount": -48.0,
+   "tags": [
+    "Other",
+    "Reimbursable"
+   ]
+  },
+  {
+   "id": 177,
+   "description": "SEABREEZE RESORT MYRTLE BEACH SC",
+   "amount": -620.0,
+   "tags": [
+    "Other",
+    "Vacation"
+   ]
+  },
+  {
+   "id": 178,
+   "description": "HARBOR HOTEL CHICAGO - CONFERENCE STAY",
+   "amount": -412.0,
+   "tags": [
+    "Other",
+    "Reimbursable"
+   ]
+  },
+  {
+   "id": 179,
+   "description": "DEVCONF 2026 REGISTRATION - WORK",
+   "amount": -399.0,
+   "tags": [
+    "Other",
+    "Reimbursable"
+   ]
+  }
+ ]
+}

@@ -28,20 +28,20 @@ Sessions: may span — phase 1's numbers pick the default model before phase 2 i
 
 ## Open questions
 
-Asked 2026-12-04 but not answered yet (the plan is built on the assumption marked **assumed**; say so and the plan changes):
+Asked 2026-12-04; all four answered 2026-12-22:
 
-1. **How big is the first slice?** **Assumed:** phases 1–3 (benchmark, server, web) come first; phases 4–5 follow when you say. Blocks: nothing, only the order.
-2. **How does a suggestion land?** **Assumed:** review first — a dimmed "suggested" chip you accept or dismiss; nothing is tagged until you do. Other options: applied straight away and marked "suggested"; or a setting choosing between the two. Blocks: phase 2 (what's stored) and phase 3.
-3. **What waits for later?** **Assumed:** the iPhone app (phase 4), bank-sync rows and your own tags as examples (phase 5); suggesting categories is out of scope. Blocks: phases 4–5.
-4. **How is each phase checked?** **Assumed:** numbers for phase 1 (accuracy and seconds per row, CPU-only, arm64 and amd64), API tests against a stubbed model for phase 2, a headless browser run for phase 3, then your look after each release. Blocks: phase 1.
+1. ~~**How big is the first slice?**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): phases 1–3 (benchmark, server, web) first; phases 4–5 wait until you say.
+2. ~~**How does a suggestion land?**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): review first. A dimmed "suggested" chip you accept or dismiss; nothing is tagged until you do, and suggestions are stored apart from tags.
+3. ~~**What waits for later?**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): as assumed. The iPhone app (phase 4) and bank-sync rows with your own tags as examples (phase 5) come later; suggesting categories is out of scope.
+4. ~~**How is each phase checked?**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): numbers for phase 1 (accuracy, seconds per row and RAM, CPU-only, arm64 and amd64), API tests against a stubbed model for phase 2, a headless browser run for phase 3, then your look after each release.
 
-Not asked yet:
+Asked later (6–9 answered 2026-12-22; 5 waits on phase 1's numbers):
 
 5. **The default local model and the hardware floor.** Answered by phase 1's numbers: the smallest model that tags well enough on CPU, and the least RAM it needs (the working guess: a ~3B model at 4-bit, about 4 GB free). Blocks: phase 2's default.
-6. **Where the provider is set.** **Assumed:** by the operator, once per server, in `.env` (`AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`), shown read-only in Admin with a "Test connection" button. Other options: typed in Admin with the key encrypted by `ENCRYPTION_KEY`; or each user brings their own provider and key. Blocks: phase 2.
-7. **Which third-party providers.** **Assumed:** two kinds of connection, both over `httpx` with no new package: the OpenAI-compatible chat API (OpenAI, OpenRouter, Mistral, Groq, Google Gemini's compatible endpoint, and also Ollama, llama.cpp and LM Studio locally) and Anthropic's Messages API. Blocks: phase 2.
-8. **What is sent to the model.** **Assumed:** a transaction's description and amount, and the names of your tags; never account names, balances, other people's data or anything identifying you. Blocks: phase 2 (and phase 5 adds your past tagged descriptions as examples).
-9. **Where the amd64 numbers come from.** **Assumed:** a manual GitHub Actions run (its runners are amd64, CPU-only); this Mac's Docker gives arm64. Other option: you run the script on your own server. Blocks: phase 1.
+6. ~~**Where the provider is set.**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): by the operator, once per server, in `.env` (`AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`), shown read-only in Admin with a "Test connection" button.
+7. ~~**Which third-party providers.**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): both kinds over `httpx`, no new package: the OpenAI-compatible chat API (OpenAI, OpenRouter, Mistral, Groq, Gemini's compatible endpoint, Ollama, llama.cpp, LM Studio) and Anthropic's Messages API.
+8. ~~**What is sent to the model.**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): a transaction's description and amount, and the names of your tags; never account names, balances, other people's data or anything identifying you. Phase 5 adds your past tagged descriptions as examples.
+9. ~~**Where the amd64 numbers come from.**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): Claude runs the benchmark over SSH on the Unraid server (oh1-10-unraid), in Docker, CPU-only; this Mac's Docker gives arm64. No Actions workflow.
 
 ## The plan
 
@@ -62,7 +62,7 @@ Not asked yet:
 
 What changes:
 - A script, `apps/server/tools/ai_tags_bench.py`, that takes the demo household's transactions with their tags as the answer key, asks a model for each one's tag (from the household's tag list) through the OpenAI-compatible API, and reports accuracy, seconds per row and peak memory.
-- Runs CPU-only in Docker against two or three small local models (e.g. ~1.5B, ~3B, ~7B; picked from what's current, with licences checked: Apache 2.0 or MIT preferred over custom terms), on arm64 here and amd64 in a manual GitHub Actions run.
+- Runs CPU-only in Docker against two or three small local models (e.g. ~1.5B, ~3B, ~7B; picked from what's current, with licences checked: Apache 2.0 or MIT preferred over custom terms), on arm64 here and amd64 on the Unraid server over SSH (decided 2026-12-22).
 - Optionally the same run against one third-party model for comparison, if you put a key in your own `.env` (never in the repo).
 - The numbers and the chosen default model go on a decision page, `docs/dev/decisions/ai-tags.md`.
 

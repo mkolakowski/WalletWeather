@@ -6,13 +6,13 @@ Tracking issue: #422
 
 | Phase | Issue | State |
 | --- | --- | --- |
-| 1. Benchmark: which models tag well enough | #417 | Open |
+| 1. Benchmark: which models tag well enough | #417 | Done 2026-12-23 (tooling, no release): 5 models on arm64 and amd64; default `phi4-mini` |
 | 2. Server: providers and suggestions | #418 | Open |
 | 3. Web: turn it on, review suggestions | #419 | Open |
 | 4. iPhone: review suggestions | #420 | Open |
 | 5. Bank-sync rows and your own tags as examples | #421 | Open |
 
-Nothing built yet (planned 2026-12-04).
+Phase 1 done 2026-12-23: `apps/server/tools/ai_tags_bench/` scored qwen3 1.7B/4B/8B, phi4-mini and granite4:3b on 179 made-up bank rows, CPU-only at 4 CPUs, on this Mac (arm64) and the Unraid server (amd64). Main tag right about 70% from 3B up, among the suggestions about 80%. The table is on the [decision page](../docs/dev/decisions/ai-tags.md). Next: phase 2 (#418).
 
 Sessions: may span — phase 1's numbers pick the default model before phase 2 is built, and each later phase ends with a release and your look on your own instance.
 
@@ -20,7 +20,6 @@ Sessions: may span — phase 1's numbers pick the default model before phase 2 i
 
 | Phase | Main session | Subagents | Why |
 | --- | --- | --- | --- |
-| 1. Benchmark | Sonnet | Haiku: pull the numbers out of long benchmark logs | A script and a table of numbers; no app code. |
 | 2. Server | Opus | Sonnet: the API tests once the response shape is set | A schema change, an outbound connection to a model, a privacy promise and the provider design. |
 | 3. Web | Sonnet | Sonnet: the headless browser run with the API stubbed | Settings, an Admin section and chips, following existing patterns. |
 | 4. iPhone | Sonnet | Sonnet: `/ios-ui-review` on the changed screens | The same review flow in the connected iPhone app. |
@@ -35,9 +34,9 @@ Asked 2026-12-04; all four answered 2026-12-22:
 3. ~~**What waits for later?**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): as assumed. The iPhone app (phase 4) and bank-sync rows with your own tags as examples (phase 5) come later; suggesting categories is out of scope.
 4. ~~**How is each phase checked?**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): numbers for phase 1 (accuracy, seconds per row and RAM, CPU-only, arm64 and amd64), API tests against a stubbed model for phase 2, a headless browser run for phase 3, then your look after each release.
 
-Asked later (6–9 answered 2026-12-22; 5 waits on phase 1's numbers):
+Asked later (6–9 answered 2026-12-22, 5 on 2026-12-23 from phase 1's numbers):
 
-5. **The default local model and the hardware floor.** Answered by phase 1's numbers: the smallest model that tags well enough on CPU, and the least RAM it needs (the working guess: a ~3B model at 4-bit, about 4 GB free). Blocks: phase 2's default.
+5. ~~**The default local model and the hardware floor.**~~ Decided 2026-12-23 ([decision](../docs/dev/decisions/ai-tags.md#2026-12-23-the-benchmarks-answer-key-its-numbers-and-the-default-model)): `phi4-mini` (MIT, 3.8B), about 4 GB of free RAM and 4 CPU cores; below that, a third-party provider or `granite4:3b`.
 6. ~~**Where the provider is set.**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): by the operator, once per server, in `.env` (`AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`), shown read-only in Admin with a "Test connection" button.
 7. ~~**Which third-party providers.**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): both kinds over `httpx`, no new package: the OpenAI-compatible chat API (OpenAI, OpenRouter, Mistral, Groq, Gemini's compatible endpoint, Ollama, llama.cpp, LM Studio) and Anthropic's Messages API.
 8. ~~**What is sent to the model.**~~ Decided 2026-12-22 ([decision](../docs/dev/decisions/ai-tags.md)): a transaction's description and amount, and the names of your tags; never account names, balances, other people's data or anything identifying you. Phase 5 adds your past tagged descriptions as examples.

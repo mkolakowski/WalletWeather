@@ -16,6 +16,8 @@ Scores:
 - main: the row's main tag is among the answer and no other main tag is.
 - extra precision / recall: over the extra tags (Reimbursable, Vacation, Kids,
   Pets), counted across all rows.
+- main found: the row's main tag is among the answer (others may be too):
+  with review first, a wrong extra chip is only dismissed.
 - exact: the answer is exactly the row's tags.
 - bad replies: answers that weren't JSON or named a tag not in the list.
 """
@@ -33,13 +35,26 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-SYSTEM = (
-    "You tag bank transactions for a personal finance app. "
-    "Pick the tags that fit the transaction from the household's tag list, "
-    "using only names from that list, exactly as written. Most transactions "
-    "get one or two tags. Reply with JSON only, in the form "
-    '{"tags": ["Name", ...]}, and nothing else.'
-)
+SYSTEMS = {
+    # v1: the plan's first wording.
+    "v1": (
+        "You tag bank transactions for a personal finance app. "
+        "Pick the tags that fit the transaction from the household's tag list, "
+        "using only names from that list, exactly as written. Most transactions "
+        "get one or two tags. Reply with JSON only, in the form "
+        '{"tags": ["Name", ...]}, and nothing else.'
+    ),
+    # v2: fewer tags. v1's misses were mostly a second, wrong category added.
+    "v2": (
+        "You tag bank transactions for a personal finance app. "
+        "Pick tags for the transaction from the household's tag list, using only "
+        "names from that list, exactly as written. Usually exactly one tag fits: "
+        "what the money was for. Add a second tag only when the description "
+        "clearly shows it also applies (for example a trip, a pet, a child, or a "
+        "work expense). Reply with JSON only, in the form "
+        '{"tags": ["Name", ...]}, and nothing else.'
+    ),
+}
 
 
 def prompt(row: dict, tags: list[str]) -> str:
@@ -61,12 +76,12 @@ def ask(args, text: str) -> str:
     key = os.environ.get("AI_API_KEY", "")
     if args.api == "anthropic":
         body = {"model": args.model, "max_tokens": 100, "temperature": 0,
-                "system": SYSTEM, "messages": [{"role": "user", "content": text}]}
+                "system": SYSTEMS[args.prompt], "messages": [{"role": "user", "content": text}]}
         out = post(args.base_url.rstrip("/") + "/messages", body,
                    {"x-api-key": key, "anthropic-version": "2023-06-01"}, args.timeout)
         return "".join(b.get("text", "") for b in out.get("content", []))
     body = {"model": args.model, "temperature": 0, "max_tokens": 100,
-            "messages": [{"role": "system", "content": SYSTEM},
+            "messages": [{"role": "system", "content": SYSTEMS[args.prompt]},
                          {"role": "user", "content": text}],
             "response_format": {"type": "json_object"}}
     if args.no_think:
@@ -110,6 +125,7 @@ def main() -> int:
     p.add_argument("--api", choices=["openai", "anthropic"], default="openai")
     p.add_argument("--rows", default=str(HERE / "rows.json"))
     p.add_argument("--limit", type=int, default=0, help="only the first N rows (a quick try)")
+    p.add_argument("--prompt", choices=sorted(SYSTEMS), default="v1", help="which instructions")
     p.add_argument("--no-think", action="store_true", help="turn a thinking model's reasoning off")
     p.add_argument("--timeout", type=float, default=300)
     p.add_argument("--label", default="", help="where it ran, e.g. arm64 4 CPUs")
@@ -127,7 +143,7 @@ def main() -> int:
     load_s = time.monotonic() - t0
 
     seconds, results = [], []
-    main_ok = exact = bad = 0
+    main_ok = main_found = exact = bad = 0
     tp = fp = fn = 0
     for i, row in enumerate(rows, 1):
         t = time.monotonic()
@@ -143,6 +159,7 @@ def main() -> int:
         main_got = got & set(main_tags)
         is_main = main_got == {main_want}
         main_ok += is_main
+        main_found += main_want in got
         exact += got == want
         bad += not ok
         ew, eg = want & set(extra_tags), got & set(extra_tags)
@@ -156,7 +173,9 @@ def main() -> int:
     q = statistics.quantiles(seconds, n=10) if n >= 10 else [max(seconds)] * 9
     summary = {
         "model": args.model, "api": args.api, "label": args.label, "rows": n,
+        "prompt": args.prompt,
         "main_accuracy": round(main_ok / n, 3),
+        "main_found": round(main_found / n, 3),
         "extra_precision": round(tp / (tp + fp), 3) if tp + fp else None,
         "extra_recall": round(tp / (tp + fn), 3) if tp + fn else None,
         "exact": round(exact / n, 3),
